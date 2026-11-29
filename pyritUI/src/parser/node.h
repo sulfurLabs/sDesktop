@@ -12,6 +12,33 @@
 
 #include "../cfg.h"
 
+#define PUI_LAYOUT_COLUMN 0
+#define PUI_LAYOUT_ROW    1
+
+//20px, 20%, fill
+#define PUI_SIZE_PX      0
+#define PUI_SIZE_PERCENT 1
+#define PUI_SIZE_FILL    2
+
+typedef struct
+{
+    int unit;
+    int value;
+} pui_Size;
+
+// starts on left/top and goes to right/bottom in end
+#define PUI_POS_START  0
+#define PUI_POS_END    1
+#define PUI_POS_CENTER 2
+#define PUI_POS_COORD  3
+
+typedef struct
+{
+    int mode;
+    int value; //pixels or percent
+    int percent;
+} pui_Pos;
+
 //one element of the ui tree
 typedef struct pui_Node
 {
@@ -24,17 +51,22 @@ typedef struct pui_Node
     struct pui_Node *next; //next (sibling)
 
     //size
-    // -1 == fill
-    int w;
-    int h;
+    pui_Size w;
+    pui_Size h;
+    int wFill;
+    int layout;
     int anchorBottom;
+
+    int positioned;
+    pui_Pos posX;
+    pui_Pos posY;
 
     //padding
     // top right bottom left
-    int paddingTop;
-    int paddingRight;
-    int paddingBottom;
-    int paddingLeft;
+    pui_Size paddingTop;
+    pui_Size paddingRight;
+    pui_Size paddingBottom;
+    pui_Size paddingLeft;
 
     int hasColor;
     unsigned int color;

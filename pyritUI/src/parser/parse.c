@@ -62,6 +62,8 @@ static const char *Snip(const char *w, int size, char *buf, int max)
 
 static int LoadedHas(const char *path)
 {
+    if (!path) return 0;
+
     for (int i = 0; i < loadedCount; i++)
     {
         if (strcmp(loaded[i], path) == 0) return 1;
@@ -69,12 +71,276 @@ static int LoadedHas(const char *path)
 
     return 0;
 }
-static void LoadedAdd(const char *path)
+static int LoadedAdd(const char *path)
 {
     if (loadedCount >= PUI_INCLUDES_MAX) return;
+    if (!path || !path[0]) return 0;
 
-    snprintf(loaded[loadedCount], PUI_PATH_MAX, "%s", path);
+    size_t n;
+    n = strlen(path);
+    if (n >= PUI_PATH_MAX) return 0;
+
+    memcpy(loaded[loadedCount], path, n + 1);
     loadedCount++;
+
+    return 1;
+}
+
+static char *SkipWs(char *p)
+{
+    while (
+        *p == ' '  ||
+        *p == '\t' ||
+        *p == '\r' ||
+        *p == '\n'
+    ) p++;
+
+    return p;
+}
+
+static char *LineEnd(char *p)
+{
+    while (*p && *p != '\n') p++;
+
+    return p;
+}
+
+static int CrossedLine(const char *from, const char *to)
+{
+    for (const char *p = from; p < to; p++)
+    {
+        if (*p == '\n') return 1;
+    }
+
+    return 0;
+}
+static char *FailAt(char *start, char *cur)
+{
+    if (CrossedLine(start, cur)) return cur;
+
+    return LineEnd(cur);
+}
+
+//stuff after statement (samel ine)
+static int RestIsJunk(char *p)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\r') p++;
+
+    return *p != '\0' && *p != '\n';
+}
+
+static int ScanIncludePath(char **pp, char *buf, int max)
+{
+    char *cur;
+    int n;
+    int toolong;
+
+    buf[0] = '\0';
+
+    if (!pp || !*pp || max < 2) return -1;
+
+    cur = *pp;
+    if (*cur != '"') return -1;
+
+    cur++;
+    n = 0;
+    toolong = 0;
+
+    //read till quote or end of line
+    while (*cur && *cur != '"' && *cur != '\n')
+    {
+        if (n < max - 1)
+        {
+            buf[n] = *cur;
+            n++;
+        }
+        else
+        {
+            //keeps reading
+            toolong = 1;
+        }
+
+        cur++;
+    }
+
+    buf[n] = '\0';
+
+    if (*cur != '"')
+    {
+        *pp = cur;
+
+        return 0;
+    }
+
+    cur++;
+    *pp = cur;
+
+    //buffer
+    if (toolong) return 2;
+
+    return 1;
+}
+
+static int NormalizePath(const char *in, char *out, int max)
+{
+    const char *comp[PUI_PATH_MAX];
+    int compLen[PUI_PATH_MAX];
+    int count;
+    int absolute;
+    int pos;
+    const char *p;
+    size_t n;
+
+    if (!in || !out || max < 2) return 0;
+
+    //failed still gives a usable string (empty)
+    out[0] = '\0';
+
+    if (!in[0]) return 0;
+
+    n = strlen(in);
+    if (n >= PUI_PATH_MAX || n >= (size_t)max) return -1;
+
+    absolute = in[0] == '/';
+    count = 0;
+    p = in;
+
+    while (*p)
+    {
+        const char *start;
+        int len;
+
+        while (*p == '/') p++;
+        if (!*p) break;
+
+        start = p;
+        while (*p && *p != '/') p++;
+
+        len = (int)(p - start);
+
+        if (len == 1 && start[0] == '.') continue;
+
+        if (len == 2 && start[0] == '.' && start[1] == '.')
+        {
+            if (count > 0)
+            {
+                const char *top = comp[count - 1];
+                int topLen = compLen[count - 1];
+
+                //couldnt resolve the ".."
+                if (!(topLen == 2 && top[0] == '.' && top[1] == '.'))
+                {
+                    count--;
+                    continue;
+                }
+            }
+
+            // root /
+            if (absolute) continue;
+        }
+
+        if (count >= PUI_PATH_MAX) return -1;
+
+        comp[count] = start;
+        compLen[count] = len;
+        count++;
+    }
+
+    if (count == 0)
+    {
+        if (!absolute) return 0;
+
+        out[0] = '/';
+        out[1] = '\0';
+
+        return 1;
+    }
+
+    pos = 0;
+
+    if (absolute)
+    {
+        if (pos + 1 >= max) return -1;
+
+        out[pos++] = '/';
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        if (i > 0)
+        {
+            if (pos + 1 >= max) return -1;
+
+            out[pos++] = '/';
+        }
+
+        if (compLen[i] < 0 || pos + compLen[i] >= max) return -1;
+
+        memcpy(out + pos, comp[i], (size_t)compLen[i]);
+        pos += compLen[i];
+    }
+
+    out[pos] = '\0';
+
+    return 1;
+}
+
+static int ResolvePath(const char *baseFile, const char *spec, char *out, int max)
+{
+    char joined[PUI_PATH_MAX];
+    const char *slash;
+    size_t speclen;
+    size_t dirlen;
+
+    if (!out || max < 2) return 0;
+
+    out[0] = '\0';
+
+    if (!spec || !spec[0]) return 0;
+
+    speclen = strlen(spec);
+    if (speclen >= PUI_PATH_MAX || speclen >= (size_t)max) return -1;
+
+    if (spec[0] == '/' || !baseFile || !baseFile[0])
+    {
+        return NormalizePath(spec, out, max);
+    }
+
+    slash = strrchr(baseFile, '/');
+    if (!slash) return NormalizePath(spec, out, max);
+
+    // "/window.pui" is in /
+    if (slash == baseFile)
+    {
+        if (1 + speclen >= PUI_PATH_MAX) return -1;
+
+        joined[0] = '/';
+        memcpy(joined + 1, spec, speclen + 1);
+
+        return NormalizePath(joined, out, max);
+    }
+
+    dirlen = (size_t)(slash - baseFile);
+    if (dirlen >= PUI_PATH_MAX) return -1;
+    if (dirlen + 1 + speclen >= PUI_PATH_MAX) return -1;
+
+    memcpy(joined, baseFile, dirlen);
+    joined[dirlen] = '/';
+    memcpy(joined + dirlen + 1, spec, speclen + 1);
+
+    return NormalizePath(joined, out, max);
+}
+
+static int ShowLen(const char *s, int max)
+{
+    int n;
+
+    n = 0;
+    if (!s || max <= 0) return 0;
+
+    while (n < max && s[n]) n++;
+
+    return n;
 }
 
 static void CallDispatch(const char *doc, const char *name, char *argstart, char **after)
@@ -141,75 +407,160 @@ static void CallDispatch(const char *doc, const char *name, char *argstart, char
     }
 }
 
-//Include("file")/Import("")
+//Include("file") / Import "file" both work
+// a broken doesnt break the next line
 static void ParseInclude(const char *doc, const char *name, char *cur, char **after)
 {
     char quotebuf[PUI_PATH_MAX];
-    char target[PUI_PATH_MAX] = {0};
+    char target[PUI_PATH_MAX];
     char snip[PUI_PATH_MAX];
+    char *where;
+    int call;
+    int quote;
+    int resolved;
 
-    cur = pui_SkipSpace(cur);
+    where = cur;
+    cur = SkipWs(cur);
+    call = 0;
 
     if (*cur == '(')
     {
+        call = 1;
         cur++;
-        cur = pui_SkipSpace(cur);
-
-        if (!pui_ScanQuote(&cur, quotebuf, (int)sizeof(quotebuf)))
-        {
-            *after = cur;
-
-            printf(
-                "pui: line %d: %s string not ended in %s\n",
-                RowOf(doc, cur),
-                name,
-                state.file
-            );
-
-            return;
-        }
-
-        cur = pui_SkipSpace(cur);
-        if (*cur == ')') cur++;
+        cur = SkipWs(cur);
     }
-    else
-    {
-        if (!pui_ScanQuote(&cur, quotebuf, (int)sizeof(quotebuf)))
-        {
-            *after = cur;
 
+    quote = ScanIncludePath(&cur, quotebuf, (int)sizeof(quotebuf));
+
+    if (quote < 0)
+    {
+        printf(
+            "pui: line %d: %s missing quotes in %s\n",
+            RowOf(doc, where),
+            name,
+            state.file
+        );
+
+        *after = FailAt(where, cur);
+
+        return;
+    }
+
+    if (quote == 0)
+    {
+        printf(
+            "pui: line %d: %s string not ended in %s\n",
+            RowOf(doc, where),
+            name,
+            state.file
+        );
+
+        *after = cur;
+
+        return;
+    }
+
+    if (call)
+    {
+        cur = SkipWs(cur);
+
+        if (*cur != ')')
+        {
             printf(
-                "pui: line %d: %s string not ended in %s\n",
-                RowOf(doc, cur),
+                "pui: line %d: %s missing ')' in %s\n",
+                RowOf(doc, where),
                 name,
                 state.file
             );
 
+            *after = FailAt(where, cur);
+
             return;
         }
+
+        cur++;
+    }
+
+    // statement is done
+    if (RestIsJunk(cur))
+    {
+        printf(
+            "pui: line %d: %s trailing junk in %s\n",
+            RowOf(doc, where),
+            name,
+            state.file
+        );
+
+        *after = LineEnd(cur);
+
+        return;
     }
 
     *after = cur;
 
-    if (!quotebuf[0])
+    if (quote == 2)
     {
         printf(
-            "pui: line %d: %s having no filename in %s\n",
-            RowOf(doc, cur),
+            "pui: line %d: %s path too long in %s\n",
+            RowOf(doc, where),
             name,
             state.file
         );
 
         return;
     }
+
+    if (!quotebuf[0])
+    {
+        printf(
+            "pui: line %d: %s having no filename in %s\n",
+            RowOf(doc, where),
+            name,
+            state.file
+        );
+
+        return;
+    }
+
     if (state.depth >= PUI_DEPTH_MAX)
     {
         printf(
-            "pui: line %d: include '%s' nested to deep in %s\n",
-            RowOf(doc, cur),
+            "pui: line %d: include '%s' nested too deep (max %d) in %s\n",
+            RowOf(doc, where),
             Snip(
                 quotebuf,
-                24,
+                ShowLen(quotebuf, 24),
+                snip,
+                sizeof(snip)
+            ),
+            PUI_DEPTH_MAX,
+            state.file
+        );
+
+        return;
+    }
+
+    resolved = ResolvePath(state.file, quotebuf, target, PUI_PATH_MAX);
+
+    if (resolved == 0)
+    {
+        printf(
+            "pui: line %d: %s having no filename in %s\n",
+            RowOf(doc, where),
+            name,
+            state.file
+        );
+
+        return;
+    }
+    if (resolved < 0)
+    {
+        printf(
+            "pui: line %d: include '%s' path too long in %s\n",
+            RowOf(doc, where),
+            Snip(
+                quotebuf,
+                ShowLen(quotebuf, 24),
                 snip,
                 sizeof(snip)
             ),
@@ -219,46 +570,27 @@ static void ParseInclude(const char *doc, const char *name, char *cur, char **af
         return;
     }
 
-    //includes are always in the same
-    // directory as the file itself
-    const char *slash = strrchr(state.file, '/');
-    if (slash)
-    {
-        size_t dirlen = (size_t)(slash - state.file);
-
-        if (dirlen + 1 + strlen(quotebuf) >= PUI_PATH_MAX)
-        {
-            printf(
-                "pui: line %d: include '%s' path too long\n",
-                RowOf(doc, cur),
-                Snip(
-                    quotebuf,
-                    24,
-                    snip,
-                    sizeof(snip)
-                )
-            );
-
-            return;
-        }
-
-        memcpy(target, state.file, dirlen);
-        target[dirlen] = '/';
-
-        strcpy(target + dirlen + 1, quotebuf);
-    }
-    else
-    {
-        snprintf(target, sizeof(target), "%s", quotebuf);
-    }
-
+    //already in load
     if (LoadedHas(target)) return;
+
+    if (loadedCount >= PUI_INCLUDES_MAX)
+    {
+        printf(
+            "pui: line %d: too many includes, '%s' not loaded (max %d) in %s\n",
+            RowOf(doc, where),
+            target,
+            PUI_INCLUDES_MAX,
+            state.file
+        );
+
+        return;
+    }
 
     if (!pui_ParseFile(target))
     {
         printf(
             "pui: line %d: %s could not load '%s' in %s\n",
-            RowOf(doc, cur),
+            RowOf(doc, where),
             name,
             target,
             state.file
@@ -404,12 +736,14 @@ static void ScanText(char *text)
             // so we support both
             if (size == 7 && !strcmp(name, "Include"))
             {
-                ParseInclude(doc, name, cur + 1, &cur);
+                //completly forgot about this here
+                // the + 1 destroyed the including, i searched for so long :sob:
+                ParseInclude(doc, name, cur, &cur);
                 continue;
             }
             if (size == 6 && !strcmp(name, "Import"))
             {
-                ParseInclude(doc, name, cur + 1, &cur);
+                ParseInclude(doc, name, cur, &cur);
                 continue;
             }
 
@@ -684,36 +1018,88 @@ static int LoadText(const char *path, char **out)
 
 int pui_ParseFile(const char *path)
 {
+    char norm[PUI_PATH_MAX];
+    char oldFile[PUI_PATH_MAX];
+    char snip[64];
     char *text;
     int oldDepth;
-    char oldFile[PUI_PATH_MAX];
+    int folded;
+    size_t n;
 
-    if (!path) return 0;
+    if (!path || !path[0])
+    {
+        printf("pui: empty path\n");
+
+        return 0;
+    }
+
+    folded = NormalizePath(path, norm, PUI_PATH_MAX);
+    if (folded <= 0)
+    {
+        printf(
+            "pui: %s '%s'\n",
+            folded < 0 ? "path too long" : "bad path",
+            Snip(
+                path,
+                ShowLen(path, 24),
+                snip,
+                sizeof(snip)
+            )
+        );
+
+        return 0;
+    }
+
+    //same file is already in this loop
+    if (LoadedHas(norm)) return 1;
 
     text = NULL;
-    if (!LoadText(path, &text))
+    if (!LoadText(norm, &text))
     {
-        printf("pui: cannot open '%s'\n", path);
+        printf("pui: cannot open '%s'\n", norm);
+
+        return 0;
+    }
+
+    //file which wasnt loaded stays off the list
+    if (!LoadedAdd(norm))
+    {
+        printf(
+            "pui: too many includes, '%s' not loaded (max %d)\n",
+            norm,
+            PUI_INCLUDES_MAX
+        );
+
+        free(text);
 
         return 0;
     }
 
     pui_StripComments(text);
 
-    printf("pui: parsed %s (%u bytes)\n", path, (unsigned)strlen(text));
+    printf("pui: parsed %s (%u bytes)\n", norm, (unsigned)strlen(text));
 
-    //keeps parsing after nested functions
-    snprintf(oldFile, sizeof(oldFile), "%s", state.file);
-    snprintf(state.file, sizeof(state.file), "%s", path);
+    //nested files put the old pathback
+    // even when the yfail later
+    n = strlen(state.file);
+    if (n >= PUI_PATH_MAX) n = PUI_PATH_MAX - 1;
+
+    memcpy(oldFile, state.file, n);
+    oldFile[n] = '\0';
+
+    n = strlen(norm);
+    memcpy(state.file, norm, n + 1);
 
     oldDepth = state.depth;
     state.depth++;
 
-    LoadedAdd(path);
+    //LoadedAdd(path);
     ScanText(text);
 
     state.depth = oldDepth;
-    snprintf(state.file, sizeof(state.file), "%s", oldFile);
+
+    n = strlen(oldFile);
+    memcpy(state.file, oldFile, n + 1);
 
     free(text);
 
@@ -736,13 +1122,28 @@ int pui_LoadFile(const char *path)
     state.file[0] = '\0';
 
     //old doc stuff gets reset
-    state.w = -1;
-    state.h = -1;
+    state.w.unit = PUI_SIZE_FILL;
+    state.w.value = 0;
+    state.h.unit = PUI_SIZE_FILL;
+    state.h.value = 0;
+    state.wFill = 0;
+    state.layout = PUI_LAYOUT_COLUMN;
     state.anchorBottom = 0;
-    state.paddingTop = 0;
-    state.paddingRight = 0;
-    state.paddingBottom = 0;
-    state.paddingLeft = 0;
+    state.positioned = 0;
+    state.posX.mode = PUI_POS_START;
+    state.posX.value = 0;
+    state.posX.percent = 0;
+    state.posY.mode = PUI_POS_START;
+    state.posY.value = 0;
+    state.posY.percent = 0;
+    state.paddingTop.unit = PUI_SIZE_PX;
+    state.paddingTop.value = 0;
+    state.paddingRight.unit = PUI_SIZE_PX;
+    state.paddingRight.value = 0;
+    state.paddingBottom.unit = PUI_SIZE_PX;
+    state.paddingBottom.value = 0;
+    state.paddingLeft.unit = PUI_SIZE_PX;
+    state.paddingLeft.value = 0;
     state.name[0] = '\0';
     state.hasColor = 0;
     state.color = 0;

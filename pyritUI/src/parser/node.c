@@ -75,8 +75,10 @@ pui_Node *pui_NodeCreate(const char *type)
     );
 
     n->parent = p;
-    n->w = -1;
-    n->h = -1;
+    n->w.unit = PUI_SIZE_FILL;
+    n->w.value = 0;
+    n->h.unit = PUI_SIZE_FILL;
+    n->h.value = 0;
 
     //kids stay in document order
     if (p->kids)
@@ -146,7 +148,12 @@ void pui_NodeUse(pui_Node *n)
 
     n->w = s->w;
     n->h = s->h;
+    n->wFill = s->wFill;
+    n->layout = s->layout;
     n->anchorBottom = s->anchorBottom;
+    n->positioned = s->positioned;
+    n->posX = s->posX;
+    n->posY = s->posY;
     n->paddingTop = s->paddingTop;
     n->paddingRight = s->paddingRight;
     n->paddingBottom = s->paddingBottom;
@@ -154,13 +161,28 @@ void pui_NodeUse(pui_Node *n)
     n->hasColor = s->hasColor;
     n->color = s->color;
 
-    s->w = -1;
-    s->h = -1;
+    s->w.unit = PUI_SIZE_FILL;
+    s->w.value = 0;
+    s->h.unit = PUI_SIZE_FILL;
+    s->h.value = 0;
+    s->wFill = 0;
+    s->layout = PUI_LAYOUT_COLUMN;
     s->anchorBottom = 0;
-    s->paddingTop = 0;
-    s->paddingRight = 0;
-    s->paddingBottom = 0;
-    s->paddingLeft = 0;
+    s->positioned = 0;
+    s->posX.mode = PUI_POS_START;
+    s->posX.value = 0;
+    s->posX.percent = 0;
+    s->posY.mode = PUI_POS_START;
+    s->posY.value = 0;
+    s->posY.percent = 0;
+    s->paddingTop.unit = PUI_SIZE_PX;
+    s->paddingTop.value = 0;
+    s->paddingRight.unit = PUI_SIZE_PX;
+    s->paddingRight.value = 0;
+    s->paddingBottom.unit = PUI_SIZE_PX;
+    s->paddingBottom.value = 0;
+    s->paddingLeft.unit = PUI_SIZE_PX;
+    s->paddingLeft.value = 0;
     s->name[0] = '\0';
     s->hasColor = 0;
     s->color = 0;

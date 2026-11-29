@@ -20,24 +20,6 @@ SetContext(Window)
     ))
 
     Container(
-        Style(
-            width(fill),
-            height(fill),
-            //top right bottom left
-            padding(3px, 3px, 3px, 3px),
-            bg(WindowTitleColor)
-        )
-    ){
-        Container(
-            Style(
-                width(fill),
-                height(fill),
-                bg(WindowContentColor)
-            )
-        )
-    }
-
-    Container(
         ID("window.decorations"),
         Style(
             layout(row),
@@ -56,5 +38,23 @@ SetContext(Window)
         ){
             // idk how to solve bitmap drawing
         }
+    }
+
+    Container(
+        Style(
+            width(fill),
+            height(fill),
+            //top right bottom left
+            padding(3px, 3px, 3px, 3px),
+            bg(WindowTitleColor)
+        )
+    ){
+        Container(
+            Style(
+                width(fill),
+                height(fill),
+                bg(WindowContentColor)
+            )
+        )
     }
 }

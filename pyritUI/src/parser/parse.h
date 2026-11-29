@@ -26,13 +26,18 @@ typedef struct
     int nestCount;
 
     //pending styles
-    int w;
-    int h;
+    pui_Size w;
+    pui_Size h;
+    int wFill;
+    int layout;
     int anchorBottom;
-    int paddingTop;
-    int paddingRight;
-    int paddingBottom;
-    int paddingLeft;
+    int positioned;
+    pui_Pos posX;
+    pui_Pos posY;
+    pui_Size paddingTop;
+    pui_Size paddingRight;
+    pui_Size paddingBottom;
+    pui_Size paddingLeft;
     char name[PUI_NAME_MAX];
     int hasColor;
     unsigned int color;

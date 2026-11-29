@@ -13,6 +13,7 @@
 #include <pui.h>
 
 #include "../cfg.h"
+#include "node.h"
 
 typedef struct
 {
@@ -73,7 +74,7 @@ int pui_ResolveLabel(
 
 int pui_ExpandArg(const char *arg, char *out, int max);
 int pui_ValueColor(const char *value, unsigned int *out);
-int pui_ValuePixels(const char *value, int *out);
+int pui_ValueSize(const char *value, pui_Size *out);
 int pui_ValueIsArray(const char *value);
 int pui_ValueArray(const char *value, pui_Array *out);
 

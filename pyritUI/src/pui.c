@@ -304,6 +304,22 @@ void pui_Draw(int x, int y, int w, int h)
     }
 }
 
+static void DumpSize(const pui_Size *s)
+{
+    if (s->unit == PUI_SIZE_FILL)
+    {
+        printf("fill");
+    }
+    else if (s->unit == PUI_SIZE_PERCENT)
+    {
+        printf("%d%%", s->value);
+    }
+    else
+    {
+        printf("%dpx", s->value);
+    }
+}
+
 static void DumpNodes(
     const pui_Node *n,
     const char *context,
@@ -320,13 +336,16 @@ static void DumpNodes(
 
         printf("- %s '%s'", n->type, n->id);
 
-        if (n->w < 0 || n->h < 0)
+        if (n->w.unit == PUI_SIZE_FILL && n->h.unit == PUI_SIZE_FILL)
         {
             printf(" fill");
         }
         else
         {
-            printf(" %dx%d", n->w, n->h);
+            printf(" ");
+            DumpSize(&n->w);
+            printf("x");
+            DumpSize(&n->h);
         }
 
         if (n->hasColor)

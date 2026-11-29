@@ -15,43 +15,14 @@
 #include "../parser/parse.h"
 #include "../parser/value.h"
 
-static int Pixels(const char *args, int *out)
+static int Size(const char *args, pui_Size *out)
 {
     char value[PUI_ARGS_MAX];
 
     if (!args) return 0;
     if (!pui_ExpandArg(args, value, sizeof(value))) return 0;
 
-    return pui_ValuePixels(value, out);
-}
-
-//the list is seperated by a comma
-static int PixelsNext(const char **args, int *out)
-{
-    char value[PUI_ARGS_MAX];
-    int len = 0;
-
-    while (pui_IsSpace((unsigned char)**args))
-    {
-        (*args)++;
-    }
-
-    while (**args && **args != ',')
-    {
-        if (len >= (int)sizeof(value) - 1) return 0;
-
-        value[len++] = **args;
-        (*args)++;
-    }
-
-    //trims the tail
-    while (len > 0 && pui_IsSpace((unsigned char)value[len - 1])) len--;
-
-    value[len] = '\0';
-
-    if (**args == ',') (*args)++;
-
-    return Pixels(value, out);
+    return pui_ValueSize(value, out);
 }
 
 static int Value(const char *args, char *value, int max)
@@ -59,6 +30,43 @@ static int Value(const char *args, char *value, int max)
     if (!args) return 0;
 
     return pui_ExpandArg(args, value, max);
+}
+
+//read the next value till a coma comes
+// 1 == value found
+// 0 == end
+// -1 == broken
+//
+static int PosNext(const char **args, char *value, int max)
+{
+    const char *p = *args;
+    int len = 0;
+
+    while (pui_IsSpace((unsigned char)*p)) p++;
+    if (!*p)
+    {
+        *args = p;
+
+        return 0;
+    }
+
+    while (*p && *p != ',')
+    {
+        if (len >= max - 1) return -1;
+
+        value[len++] = *p++;
+    }
+
+    while (len > 0 && pui_IsSpace((unsigned char)value[len - 1])) len--;
+    if (len == 0) return -1;
+
+    value[len] = '\0';
+
+    if (*p == ',') p++;
+
+    *args = p;
+
+    return 1;
 }
 
 //well its the container nameID
@@ -72,12 +80,57 @@ int pui_Name(const char *args, void *user)
 int pui_Width(const char *args, void *user)
 {
     (void)user;
-    return Pixels(args, &pui_State()->w);
+
+    pui_ParseState *s = pui_State();
+    pui_Size size;
+
+    if (!Size(args, &size)) return 0;
+
+    s->w = size;
+    s->wFill = size.unit == PUI_SIZE_FILL;
+
+    return 1;
 }
 int pui_Height(const char *args, void *user)
 {
     (void)user;
-    return Pixels(args, &pui_State()->h);
+
+    return Size(args, &pui_State()->h);
+}
+
+//layout(column) and layout(row)
+int pui_Layout(const char *args, void *user)
+{
+    (void)user;
+
+    pui_ParseState *s = pui_State();
+    char value[PUI_ARGS_MAX];
+    char name[PUI_NAME_MAX];
+
+    if (
+        !Value(args, value, sizeof(value))
+    ) return 0;
+
+    if (
+        !pui_LookupName(value, value + strlen(value), name, sizeof(name))
+    ) return 0;
+
+    if (!strcmp(name, "column"))
+    {
+        s->layout = PUI_LAYOUT_COLUMN;
+    }
+    else if (!strcmp(name, "row"))
+    {
+        s->layout = PUI_LAYOUT_ROW;
+    }
+    else
+    {
+        printf("pui: (layout) unknown '%s'\n", name);
+
+        return 0;
+    }
+
+    return 1;
 }
 
 //padding(top, right, bottom, left)
@@ -86,17 +139,24 @@ int pui_Padding(const char *args, void *user)
     (void)user;
 
     pui_ParseState *s = pui_State();
-    int values[4];
+    pui_Size values[4];
+    const char *p = args;
 
     if (!args) return 0;
 
     for (int i = 0; i < 4; i++)
     {
-        if (!PixelsNext(&args, &values[i])) return 0;
+        char raw[PUI_ARGS_MAX];
+        char value[PUI_ARGS_MAX];
+        int r = PosNext(&p, raw, sizeof(raw));
+
+        if (r <= 0) return 0;
+        if (!pui_ExpandArg(raw, value, sizeof(value))) return 0;
+        if (!pui_ValueSize(value, &values[i])) return 0;
     }
 
-    while (pui_IsSpace((unsigned char)*args)) args++;
-    if (*args) return 0;
+    while (pui_IsSpace((unsigned char)*p)) p++;
+    if (*p) return 0;
 
     s->paddingTop = values[0];
     s->paddingRight = values[1];
@@ -135,6 +195,138 @@ int pui_Anchor(const char *args, void *user)
     if (!Value(args, value, sizeof(value))) return 0;
 
     s->anchorBottom = !strcmp(value, "bottom");
+
+    return 1;
+}
+
+//the positions have
+//   top
+//   bottom
+//   left
+//   right
+//   center
+// but can also be combined like
+//   position(top, left) so its in the corner
+// then we can use
+//   position(30px, 30px)
+// or
+//   position(30%, 30%)
+int pui_Position(const char *args, void *user)
+{
+    (void)user;
+
+    pui_ParseState *s = pui_State();
+    const char *p = args;
+    pui_Pos x =
+    {
+        PUI_POS_START,
+        0,
+        0
+    };
+    pui_Pos y =
+    {
+        PUI_POS_START,
+        0,
+        0
+    };
+
+    int xSet = 0;
+    int ySet = 0;
+    int center = 0;
+    int count = 0;
+    char raw[PUI_ARGS_MAX];
+    char token[PUI_ARGS_MAX];
+
+    if (!args) return 0;
+
+    for (;;)
+    {
+        int r = PosNext(&p, raw, sizeof(raw));
+
+        if (r == 0) break;
+        if (r < 0) return 0;
+        if (++count > 2) return 0;
+        if (!pui_ExpandArg(raw, token, sizeof(token))) return 0;
+
+        if (!strcmp(token, "center"))
+        {
+            center = 1;
+        }
+        else if (!strcmp(token, "top"))
+        {
+            y.mode = PUI_POS_START;
+            ySet = 1;
+        }
+        else if (!strcmp(token, "bottom"))
+        {
+            y.mode = PUI_POS_END;
+            ySet = 1;
+        }
+        else if (!strcmp(token, "left"))
+        {
+            x.mode = PUI_POS_START;
+            xSet = 1;
+        }
+        else if (!strcmp(token, "right"))
+        {
+            x.mode = PUI_POS_END;
+            xSet = 1;
+        }
+
+        else
+        {
+            pui_Size size;
+
+            if (!pui_ValueSize(token, &size)) return 0;
+            if (size.unit == PUI_SIZE_FILL) return 0;
+
+            //x is before y
+            if (!xSet)
+            {
+                x.mode = PUI_POS_COORD;
+                x.value = size.value;
+                x.percent = size.unit == PUI_SIZE_PERCENT;
+
+                xSet = 1;
+            }
+            else if (!ySet)
+            {
+                y.mode = PUI_POS_COORD;
+                y.value = size.value;
+                y.percent = size.unit == PUI_SIZE_PERCENT;
+
+                ySet = 1;
+            }
+
+            else
+            {
+                return 0;
+            }
+        }
+    }
+
+    if (count == 0) return 0;
+
+    //center just fills the axes
+    if (center)
+    {
+        if (!xSet)
+        {
+            x.mode = PUI_POS_CENTER;
+            x.value = 0;
+            x.percent = 0;
+        }
+        if (!ySet)
+        {
+            y.mode = PUI_POS_CENTER;
+            y.value = 0;
+            y.percent = 0;
+        }
+    }
+
+    s->positioned = 1;
+    s->posX = x;
+    s->posY = y;
 
     return 1;
 }

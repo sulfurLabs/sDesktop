@@ -233,7 +233,9 @@ int pui_ValueColor(const char *value, unsigned int *out)
     return 1;
 }
 
-int pui_ValuePixels(const char *value, int *out)
+//20px / 20 / 50% / fill
+// and later other measurements
+int pui_ValueSize(const char *value, pui_Size *out)
 {
     if (!value || !out) return 0;
 
@@ -245,38 +247,34 @@ int pui_ValuePixels(const char *value, int *out)
         p = SkipSpace(p + 4);
         if (*p) return 0;
 
-        *out = -1;
+        out->unit = PUI_SIZE_FILL;
+        out->value = 0;
 
         return 1;
     }
 
-    //TODO:
-    // yea... px( isnt a great solution, we need a function which automatically detects brackets etc
-    if (!strncmp(p, "px(", 3))
+    if (!ParseUInt(&p, (unsigned int)INT_MAX, &v)) return 0;
+
+    p = SkipSpace(p);
+
+    if (*p == '%')
     {
-        p = SkipSpace(p + 3);
-        if (!ParseUInt(&p, (unsigned int)INT_MAX, &v)) return 0;
-
-        p = SkipSpace(p);
-        if (*p != ')') return 0;
-
         p = SkipSpace(p + 1);
         if (*p) return 0;
 
-        *out = (int)v;
+        out->unit = PUI_SIZE_PERCENT;
+        out->value = (int)v;
 
         return 1;
     }
-
-    //plain digits have the px suffix
-    if (!ParseUInt(&p, (unsigned int)INT_MAX, &v)) return 0;
 
     if (p[0] == 'p' && p[1] == 'x') p += 2;
 
     p = SkipSpace(p);
     if (*p) return 0;
 
-    *out = (int)v;
+    out->unit = PUI_SIZE_PX;
+    out->value = (int)v;
 
     return 1;
 }

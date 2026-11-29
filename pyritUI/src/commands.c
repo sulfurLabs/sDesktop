@@ -42,7 +42,8 @@ static const pui_Cmd commands[] =
     { "padding",  pui_Padding },
     { "bg",       pui_Bg },
     { "anchor",   pui_Anchor },
-    { "layout",   pui_Quiet },
+    { "position", pui_Position },
+    { "layout",   pui_Layout },
     { "icon",     pui_Quiet },
 
     //values
