@@ -18,8 +18,10 @@
 #include "context.h"
 #include "value.h"
 #include "commands.h"
+#include "../text/font.h"
 
 static pui_ParseState state;
+static char rootFile[PUI_PATH_MAX];
 
 //includes only load once
 static char loaded[PUI_INCLUDES_MAX][PUI_PATH_MAX];
@@ -73,7 +75,7 @@ static int LoadedHas(const char *path)
 }
 static int LoadedAdd(const char *path)
 {
-    if (loadedCount >= PUI_INCLUDES_MAX) return;
+    if (loadedCount >= PUI_INCLUDES_MAX) return 0;
     if (!path || !path[0]) return 0;
 
     size_t n;
@@ -329,6 +331,15 @@ static int ResolvePath(const char *baseFile, const char *spec, char *out, int ma
     memcpy(joined + dirlen + 1, spec, speclen + 1);
 
     return NormalizePath(joined, out, max);
+}
+
+int pui_ResolveResourcePath(const char *spec, char *out, int max)
+{
+    return ResolvePath(rootFile, spec, out, max);
+}
+void pui_ResetResourceRoot(void)
+{
+    rootFile[0] = '\0';
 }
 
 static int ShowLen(const char *s, int max)
@@ -1110,9 +1121,15 @@ int pui_LoadFile(const char *path)
 {
     if (!path) return 0;
 
+    pui_FontClear();
     pui_ContextClear();
     pui_DefineClear();
     loadedCount = 0;
+
+    if (NormalizePath(path, rootFile, PUI_PATH_MAX) <= 0)
+    {
+        rootFile[0] = '\0';
+    }
 
     state.context = NULL;
     state.parent = NULL;
@@ -1147,6 +1164,10 @@ int pui_LoadFile(const char *path)
     state.name[0] = '\0';
     state.hasColor = 0;
     state.color = 0;
+    state.hasFg = 0;
+    state.fgColor = 0;
+    state.hasFont = 0;
+    state.font[0] = '\0';
 
     return pui_ParseFile(path);
 }

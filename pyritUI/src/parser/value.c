@@ -401,15 +401,51 @@ int pui_ValueArray(const char *value, pui_Array *out)
     return 1;
 }
 
-static int QuotedCopy(const char *text, size_t len, char *out, int max)
+static int QuotedCopy(const char *text, size_t len, char *out, int max, int *outLen)
 {
+    int n = 0;
+
     if (len < 2 || text[0] != '"' || text[len - 1] != '"') return 0;
-    if ((int)len - 2 >= max) return 0;
 
-    memcpy(out, text + 1, len - 2);
-    out[len - 2] = '\0';
+    for (size_t i = 1; i + 1 < len; i++)
+    {
+        char c = text[i];
 
-    return (int)len - 2;
+        if (c == '\\' && i + 2 < len)
+        {
+            char next = text[i + 1];
+
+            if (next == 'n')
+            {
+                c = '\n';
+                i++;
+            }
+            else if (next == 'r')
+            {
+                c = '\r';
+                i++;
+            }
+            else if (next == 't')
+            {
+                c = '\t';
+                i++;
+            }
+            else if (next == '\\' || next == '"')
+            {
+                c = next;
+                i++;
+            }
+        }
+
+        if (n >= max - 1) return -1;
+
+        out[n++] = c;
+    }
+
+    out[n] = '\0';
+    *outLen = n;
+
+    return 1;
 }
 
 int pui_ExpandArg(const char *arg, char *out, int max)
@@ -417,9 +453,11 @@ int pui_ExpandArg(const char *arg, char *out, int max)
     if (!arg || !out || max <= 0) return 0;
 
     size_t len = strlen(arg);
+    int outLen = 0;
+    int quoted = QuotedCopy(arg, len, out, max, &outLen);
 
-    int quoted = QuotedCopy(arg, len, out, max);
-    if (quoted) return quoted;
+    if (quoted < 0) return 0;
+    if (quoted > 0) return outLen;
 
     for (int depth = 0; ; depth++)
     {
@@ -435,8 +473,9 @@ int pui_ExpandArg(const char *arg, char *out, int max)
 
         len = strlen(def);
 
-        int defQuoted = QuotedCopy(def, len, out, max);
-        if (defQuoted) return defQuoted;
+        int defQuoted = QuotedCopy(def, len, out, max, &outLen);
+        if (defQuoted < 0) return 0;
+        if (defQuoted > 0) return outLen;
 
         arg = def;
     }

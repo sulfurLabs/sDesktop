@@ -14,6 +14,8 @@
 
 #include "render.h"
 #include "value.h"
+#include "../text/font.h"
+#include "../text/render.h"
 
 typedef struct
 {
@@ -32,6 +34,10 @@ typedef struct
 
     //pixels per row
     int stride;
+
+    const char *font;
+    int hasFg;
+    unsigned int fg;
 } pui_Render;
 
 //a rectangle in target space
@@ -129,6 +135,55 @@ static int PosOffset(const pui_Pos *p, int area, int size)
     return ClampInt(off); //to fit in an int
 }
 
+static pui_Rect VisibleClip(const pui_Render *l, pui_Rect clip, pui_Rect box)
+{
+    const pui_Target *t = l->t;
+    pui_Rect vis = { 0, 0, 0, 0 };
+    long long dx1;
+    long long dy1;
+    long long dx2;
+    long long dy2;
+    long long x1;
+    long long y1;
+    long long x2;
+    long long y2;
+
+    if (box.w <= 0 || box.h <= 0) return vis;
+    if (clip.w <= 0 || clip.h <= 0) return vis;
+
+    //damage region
+    dx1 = (long long)l->sx - t->x;
+    dy1 = (long long)l->sy - t->y;
+    dx2 = dx1 + l->sw;
+    dy2 = dy1 + l->sh;
+
+    x1 = box.x;
+    y1 = box.y;
+    x2 = (long long)box.x + box.w;
+    y2 = (long long)box.y + box.h;
+
+    if (x1 < clip.x) x1 = clip.x;
+    if (y1 < clip.y) y1 = clip.y;
+    if (x2 > (long long)clip.x + clip.w) x2 = (long long)clip.x + clip.w;
+    if (y2 > (long long)clip.y + clip.h) y2 = (long long)clip.y + clip.h;
+    if (x1 < dx1) x1 = dx1;
+    if (y1 < dy1) y1 = dy1;
+    if (x2 > dx2) x2 = dx2;
+    if (y2 > dy2) y2 = dy2;
+    if (x1 < 0) x1 = 0;
+    if (y1 < 0) y1 = 0;
+    if (x2 > t->w) x2 = t->w;
+    if (y2 > t->h) y2 = t->h;
+    if (x2 <= x1 || y2 <= y1) return vis;
+
+    vis.x = (int)x1;
+    vis.y = (int)y1;
+    vis.w = ClampInt(x2 - x1);
+    vis.h = ClampInt(y2 - y1);
+
+    return vis;
+}
+
 static void DrawRect(
     pui_Render *l,
     pui_Rect clip,
@@ -138,84 +193,78 @@ static void DrawRect(
     int h,
     unsigned int color
 ){
-    pui_Target *t = l->t;
-    long long tx;
-    long long ty;
-    long long bx;
-    long long by;
-    long long cx;
-    long long cy;
-    long long cbx;
-    long long cby;
-    long long ix;
-    long long iy;
-    long long endx;
-    long long endy;
-    long long left;
-    long long top;
-    long long right;
-    long long bottom;
-    long long w2;
-    long long h2;
+    pui_Rect box =
+    {
+        x,
+        y,
+        w,
+        h
+    };
+    pui_Rect vis = VisibleClip(l, clip, box);
 
-    if (w <= 0 || h <= 0) return;
+    if (vis.w <= 0 || vis.h <= 0) return;
 
-    //target rect in screen space
-    tx = (long long)t->x + x;
-    ty = (long long)t->y + y;
-    bx = tx + w;
-    by = ty + h;
-
-    //parent content area
-    cx = (long long)t->x + clip.x;
-    cy = (long long)t->y + clip.y;
-    cbx = cx + clip.w;
-    cby = cy + clip.h;
-
-    //damage region
-    ix = l->sx > tx ? l->sx : tx;
-    iy = l->sy > ty ? l->sy : ty;
-    endx = (long long)l->sx + l->sw < bx ? (long long)l->sx + l->sw : bx;
-    endy = (long long)l->sy + l->sh < by ? (long long)l->sy + l->sh : by;
-
-    //parent content area
-    if (ix < cx) ix = cx;
-    if (iy < cy) iy = cy;
-    if (endx > cbx) endx = cbx;
-    if (endy > cby) endy = cby;
-
-    //target is a border itself
-    left = t->x;
-    top = t->y;
-    right = (long long)t->x + t->w;
-    bottom = (long long)t->y + t->h;
-
-    if (ix < left) ix = left;
-    if (iy < top) iy = top;
-    if (endx > right) endx = right;
-    if (endy > bottom) endy = bottom;
-
-    w2 = endx - ix;
-    h2 = endy - iy;
-    if (w2 <= 0 || h2 <= 0) return;
-
-    for (long long row = 0; row < h2; row++)
+    for (int row = 0; row < vis.h; row++)
     {
         uint32_t *dst =
-            t->fp + (row + iy - t->y) * l->stride + (ix - t->x)
+            l->t->fp + (size_t)(vis.y + row) * (size_t)l->stride + vis.x
         ;
 
-        for (long long col = 0; col < w2; col++) dst[col] = color;
+        for (int col = 0; col < vis.w; col++) dst[col] = color;
     }
 }
 
-//TODO:
-// there is no font here yet
-// so it does nothing
-static void DrawLabel(pui_Render *l, const char *text)
+static unsigned int ResolveFgColor(const pui_Render *l)
 {
-    (void)l;
-    (void)text;
+    char buf[PUI_ARGS_MAX];
+    unsigned int color = 0xFF000000u;
+
+    if (l->hasFg) return l->fg;
+
+    if (
+        pui_DefineGet("DefaultTextColor") &&
+        pui_ExpandArg("DefaultTextColor", buf, sizeof(buf))
+    ){
+        if (pui_ValueColor(buf, &color)) return color;
+    }
+
+    return 0xFF000000u;
+}
+
+static void DrawTextNode(
+    pui_Render *l,
+    pui_Rect inner,
+    pui_Rect childClip,
+    const char *text,
+    int wrap
+){
+    pui_Rect vis = VisibleClip(l, childClip, inner);
+    const psf_font_t *font;
+    unsigned int color;
+
+    if (vis.w <= 0 || vis.h <= 0) return;
+
+    font = pui_FontGet(l->font);
+    if (!font) return;
+
+    color = ResolveFgColor(l);
+
+    pui_TextDraw(
+        l->t,
+        l->stride,
+        inner.x,
+        inner.y,
+        inner.w,
+        inner.h,
+        vis.x,
+        vis.y,
+        vis.w,
+        vis.h,
+        font,
+        color,
+        text,
+        wrap
+    );
 }
 
 //cuz RenderChildren needs RenderNode
@@ -430,39 +479,32 @@ static void RenderNode(
 ){
     pui_Rect inner;
     pui_Rect childClip;
+    const char *prevFont = l->font;
     long long ix;
     long long iy;
     long long iw;
     long long ih;
+    int prevHasFg = l->hasFg;
     int padTop;
     int padRight;
     int padBottom;
     int padLeft;
+    unsigned int prevFg = l->fg;
+
+    if (n->font)
+    {
+        l->font = n->font;
+    }
+    if (n->hasFg)
+    {
+        l->hasFg = 1;
+        l->fg = n->fgColor;
+    }
 
     //bg covers the whole outer rect
     if (n->hasColor)
     {
         DrawRect(l, clip, rect.x, rect.y, rect.w, rect.h, n->color);
-    }
-
-    //labels r resolved while rendered
-    if (n->label)
-    {
-        char text[PUI_ARGS_MAX];
-
-        if (
-            pui_ResolveLabel(
-                n->label,
-                l->args,
-                l->context,
-                l->values,
-                l->valueCount,
-                text,
-                sizeof(text)
-            )
-        ){
-            DrawLabel(l, text);
-        }
     }
 
     //uses the size of parent/ element around this one rn
@@ -485,7 +527,37 @@ static void RenderNode(
     //kids stay in the parent area
     childClip = RectIntersect(clip, inner);
 
+    //both resolved while rendering
+    if (n->label && (!strcmp(n->type, "Label") || !strcmp(n->type, "Text")))
+    {
+        char text[PUI_ARGS_MAX];
+
+        if (
+            pui_ResolveLabel(
+                n->label,
+                l->args,
+                l->context,
+                l->values,
+                l->valueCount,
+                text,
+                sizeof(text)
+            )
+        ){
+            DrawTextNode(
+                l,
+                inner,
+                childClip,
+                text,
+                strcmp(n->type, "Text") == 0
+            );
+        }
+    }
+
     RenderChildren(l, n->kids, n->layout, inner, childClip);
+
+    l->font = prevFont;
+    l->hasFg = prevHasFg;
+    l->fg = prevFg;
 }
 
 void pui_RenderTree(
@@ -524,6 +596,9 @@ void pui_RenderTree(
     l.sy = sy;
     l.sw = sw;
     l.sh = sh;
+    l.font = NULL;
+    l.hasFg = 0;
+    l.fg = 0;
     area.x = 0;
     area.y = 0;
     area.w = t->w;

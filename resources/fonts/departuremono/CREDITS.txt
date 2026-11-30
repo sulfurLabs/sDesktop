@@ -1,0 +1,29 @@
+Departure Mono
+==============
+
+Font: Departure Mono
+Author: Helena Zhang
+Copyright: 2022-2024 Helena Zhang (helenazhang.com)
+
+Source:
+https://github.com/rektdeckard/departure-mono
+https://www.departuremono.com/
+
+License:
+SIL Open Font License, Version 1.1 (OFL-1.1)
+
+Format conversion:
+The font distributed with sDesktop has been converted
+from the original OTF format to BDF for use with sDesktop.
+
+The conversion does not change the original font authorship
+or license. The converted font remains subject to the
+SIL Open Font License, Version 1.1.
+
+The complete original OFL license text must be distributed
+alongside the font.
+
+This file is an attribution summary and does not replace
+the original license.
+
+Helena Zhang does not endorse sDesktop.

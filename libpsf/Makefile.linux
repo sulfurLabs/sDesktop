@@ -1,0 +1,39 @@
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Copyright (c) 2026 sulfurLabs
+#
+# PROJECT: sDesktop
+# FILE: libpsf/Makefile.linux
+# (the code is originaly from sulfurLabs/s4 and was adjusted)
+#
+
+CC     := gcc
+AR     := ar
+RANLIB := ranlib
+
+CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ -I.
+
+BUILD := build-linux
+
+SRCS := psf.c
+HDRS := psf.h
+OBJS := $(SRCS:%.c=$(BUILD)/%.o)
+
+all: $(BUILD)/libpsf.a
+
+$(BUILD)/%.o: %.c $(HDRS) | $(BUILD)
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/libpsf.a: $(OBJS) | $(BUILD)
+	$(AR) rc $@ $(OBJS)
+	$(RANLIB) $@
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean

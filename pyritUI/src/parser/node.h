@@ -70,8 +70,11 @@ typedef struct pui_Node
 
     int hasColor;
     unsigned int color;
+    int hasFg;
+    unsigned int fgColor;
+    char *font;
 
-    char *label; //raw Label() (text)
+    char *label;
 } pui_Node;
 
 

@@ -41,6 +41,10 @@ typedef struct
     char name[PUI_NAME_MAX];
     int hasColor;
     unsigned int color;
+    int hasFg;
+    unsigned int fgColor;
+    int hasFont;
+    char font[PUI_PATH_MAX];
 
     int nodes; //element counter for the auto ids
 } pui_ParseState;
@@ -52,6 +56,8 @@ int pui_LoadFile(const char *path);
 //one file
 int pui_ParseFile(const char *path);
 int pui_DispatchArgs(const char *args, char *buf, int max);
+int pui_ResolveResourcePath(const char *spec, char *out, int max);
+void pui_ResetResourceRoot(void);
 
 void pui_ParseText(const char *text);
 

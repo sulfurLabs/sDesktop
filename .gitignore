@@ -1,4 +1,4 @@
-include/libc/
+third_party/libc/
 build/
 build-linux/
 .DS_Store

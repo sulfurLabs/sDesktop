@@ -12,12 +12,12 @@ AR     := x86_64-elf-ar
 RANLIB := x86_64-elf-ranlib
 LD     := x86_64-elf-ld
 
-LIBC   ?= ../include/libc
+LIBC   ?= ../third_party/libc
 
 CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
           -fno-PIE -fno-pic -m64 -march=x86-64 -mno-sse -mno-sse2    \
           -mno-mmx -mno-red-zone -Wall -Wextra -std=gnu11            \
-          -I$(LIBC)/include -Ilibinclude -Isrc
+          -I$(LIBC)/include -Ilibinclude -Isrc -I../libpsf
 
 PARSER_SRCS := src/parser/parse.c       \
         src/parser/lexer.c              \
@@ -29,15 +29,21 @@ PARSER_SRCS := src/parser/parse.c       \
         src/functions/container.c       \
         src/functions/button.c          \
         src/functions/label.c           \
+        src/functions/text.c            \
         src/functions/style.c           \
         src/functions/misc.c            \
+        src/text/utf8.c                 \
+        src/text/font.c                 \
+        src/text/render.c               \
         src/pui.c
+
+HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h
 
 OBJS := $(PARSER_SRCS:%.c=build/%.o)
 
 all: build/libpui-parser.a
 
-build/%.o: %.c | build
+build/%.o: %.c $(HDRS) | build
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-SRC="./include/resources"
+SRC="./resources"
 OUT="./build/sDesktop.cpio"
 
 CPIO="cpio"

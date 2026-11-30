@@ -9,7 +9,7 @@
 
 CC   := x86_64-elf-gcc
 LD   := x86_64-elf-ld
-LIBC ?= include/libc
+LIBC ?= third_party/libc
 
 OS_PATH     ?= ~/dev/osdev/sulfurLabs/sulfurOS/
 OS_DSK_PATH ?= $(OS_PATH)dsk/
@@ -23,7 +23,7 @@ CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector         \
 
 LDFLAGS := -nostdlib -static -no-pie -T user.ld
 
-LIBC_DIR := include/libc
+LIBC_DIR := third_party/libc
 
 OBJS := build/main.o \
         build/log.o \
@@ -37,19 +37,24 @@ OBJS := build/main.o \
 
 PUI_PARSER := pyritUI
 PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
+PUI_SRCS := $(shell find $(PUI_PARSER)/src $(PUI_PARSER)/libinclude -type f \( -name '*.c' -o -name '*.h' \))
+
+PSF_DIR := libpsf
+PSF_LIB := $(PSF_DIR)/build/psf.a
+PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
 
 all: clean $(LIBC)/build/crt0.o dirs build/sDesktop.elf run
 
 fetchDeps:
-	mkdir -p include
+	mkdir -p third_party
 	if [ ! -d "$(LIBC_DIR)" ]; then \
-		git clone --depth=1 https://github.com/sulfurLabs/sulfurOS.git include/sulfurOS; \
-		mv include/sulfurOS/user/libc $(LIBC_DIR); \
-		rm -rf include/sulfurOS; \
+		git clone --depth=1 https://github.com/sulfurLabs/sulfurOS.git third_party/sulfurOS; \
+		mv third_party/sulfurOS/user/libc $(LIBC_DIR); \
+		rm -rf third_party/sulfurOS; \
 	fi
 
-	if [ ! -d "include/resources" ]; then \
-		git clone --depth=1 https://github.com/emexthecat/sDesktop-exampletheme.git include/resources; \
+	if [ ! -d "resources" ]; then \
+		git clone --depth=1 https://github.com/emexthecat/sDesktop-exampletheme.git resources; \
 	fi
 
 dirs:
@@ -63,10 +68,10 @@ run:
 	@echo "running OS..."
 	cd $(OS_PATH) && make run
 
-build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI_PARSER_LIB)
+build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI_PARSER_LIB) $(PSF_LIB)
 	@echo "Building sDesktop now..."
 	$(LD) $(LDFLAGS) $(LIBC)/build/crt0.o $(OBJS)         \
-		$(LIBC)/build/libc.a $(PUI_PARSER_LIB)            \
+		$(PUI_PARSER_LIB) $(PSF_LIB) $(LIBC)/build/libc.a \
 		-o $@
 
 	@echo "sDesktop was succesfully built!"
@@ -90,8 +95,11 @@ build/input/keyboard.o:           sDesktop/input/keyboard.c       ; $(CC) $(CFLA
 build/window/window.o:            sDesktop/window/window.c        ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/wm/wm.o:                    sDesktop/wm/wm.c                ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 
-$(PUI_PARSER_LIB):
+$(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
 	$(MAKE) -C $(PUI_PARSER)
+
+$(PSF_LIB): $(PSF_SRCS) $(PSF_DIR)/Makefile
+	$(MAKE) -C $(PSF_DIR)
 
 $(LIBC)/build/crt0.o $(LIBC)/build/libc.a:
 	$(MAKE) -C $(LIBC)

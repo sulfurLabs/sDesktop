@@ -31,7 +31,13 @@ SetContext(Window)
         // the Context is Window (SetContext) which stores informations
         // about the Window like the title or height, width or z-order,
         // we need the title for window decoration tho so we use Bind()
-        Label(GetArg(Window.title))
+        Label(
+            GetArg(Window.title),
+            Style(
+                bg(argb(255, 100, 100, 100)),
+                fg(argb(255, 240, 240, 240))
+            )
+        )
 
         Container(
             ID("window.decorations.buttons")

@@ -6,7 +6,7 @@ Import "config.pui"
 SetContext(Desktop)
 {
     Container(
-        ID("desktop.background")
+        ID("desktop.background"),
         Style(
             height(fill),
             width(fill),
@@ -18,8 +18,9 @@ SetContext(Desktop)
     }
 
     Container(
-        ID("desktop.taskbar")
+        ID("desktop.taskbar"),
         Style(
+            layout(column),
             anchor(bottom),
             height(TaskbarHeight),
             width(fill),
@@ -30,7 +31,8 @@ SetContext(Desktop)
             ID("taskbar.button.terminal"),
             Style(
                 height(TaskbarButtonHeight),
-                bg(rgb(25, 25, 25))
+                width(80),
+                bg(rgb(25, 25, 25)),
             )
         ){
             OnHover(
@@ -54,6 +56,10 @@ SetContext(Desktop)
                 bg(argb(255, 45, 45, 45))
             )
             Image("/usr/share/applications/terminal.png"),
+            Label(
+                "Menu",
+                font("fonts/terminus/ter-powerline-v22n.psf")
+            ),
             Execute(DefaultTerminal)
         }
     }

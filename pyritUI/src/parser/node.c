@@ -160,6 +160,12 @@ void pui_NodeUse(pui_Node *n)
     n->paddingLeft = s->paddingLeft;
     n->hasColor = s->hasColor;
     n->color = s->color;
+    n->hasFg = s->hasFg;
+    n->fgColor = s->fgColor;
+    if (s->hasFont && s->font[0])
+    {
+        n->font = strdup(s->font);
+    }
 
     s->w.unit = PUI_SIZE_FILL;
     s->w.value = 0;
@@ -186,6 +192,10 @@ void pui_NodeUse(pui_Node *n)
     s->name[0] = '\0';
     s->hasColor = 0;
     s->color = 0;
+    s->hasFg = 0;
+    s->fgColor = 0;
+    s->hasFont = 0;
+    s->font[0] = '\0';
     s->nodes++;
 }
 
@@ -196,6 +206,7 @@ void pui_NodeFree(pui_Node *n)
     pui_NodeFree(n->kids);
     pui_NodeFree(n->next);
 
+    if (n->font) free(n->font);
     if (n->label) free(n->label);
 
     free(n);

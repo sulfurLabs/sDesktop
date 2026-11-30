@@ -1,0 +1,57 @@
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Copyright (c) 2026 sulfurLabs
+#
+# PROJECT: sDesktop
+# FILE: pyritUI/Makefile.linux
+#
+
+CC     := gcc
+AR     := ar
+RANLIB := ranlib
+
+CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ \
+          -Ilibinclude -Isrc -I../libpsf
+
+BUILD := build-linux
+
+SRCS := src/parser/parse.c        \
+        src/parser/lexer.c        \
+        src/parser/node.c         \
+        src/parser/context.c      \
+        src/parser/value.c        \
+        src/parser/render.c       \
+        src/commands.c            \
+        src/functions/container.c \
+        src/functions/button.c    \
+        src/functions/label.c     \
+        src/functions/text.c      \
+        src/functions/style.c     \
+        src/functions/misc.c      \
+        src/text/utf8.c           \
+        src/text/font.c           \
+        src/text/render.c         \
+        src/pui.c
+
+HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h
+
+OBJS := $(SRCS:%.c=$(BUILD)/%.o)
+
+all: $(BUILD)/libpui.a
+
+$(BUILD)/%.o: %.c $(HDRS) | $(BUILD)
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/libpui.a: $(OBJS) | $(BUILD)
+	$(AR) rc $@ $(OBJS)
+	$(RANLIB) $@
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean

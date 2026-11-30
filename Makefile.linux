@@ -8,66 +8,47 @@
 #
 
 CC := gcc
-CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ -Iinclude     \
-          -IpyritUI/libinclude -IpyritUI/src
+CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ -Ithird_party \
+          -IpyritUI/libinclude -Ilibpsf
 
 LDFLAGS := -static
 
 BUILD := build-linux
 
-PUI_SRC := pyritUI/src
+PUI_DIR := pyritUI
+PUI_LIB := $(PUI_DIR)/build-linux/libpui.a
+
+PSF_DIR := libpsf
+PSF_LIB := $(PSF_DIR)/build-linux/libpsf.a
+
+PUI_SRCS := $(shell find $(PUI_DIR)/src $(PUI_DIR)/libinclude -type f \( -name '*.c' -o -name '*.h' \))
+PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
 
 OBJS := $(BUILD)/main.o              \
         $(BUILD)/log.o               \
+        $(BUILD)/pui.o               \
         $(BUILD)/display/comp.o      \
         $(BUILD)/display/fb_linux.o  \
         $(BUILD)/input/mouse.o       \
         $(BUILD)/input/keyboard.o    \
         $(BUILD)/window/window.o     \
-        $(BUILD)/wm/wm.o             \
-        $(BUILD)/pui.o               \
-        $(BUILD)/pui-commands.o      \
-        $(BUILD)/pui-parse.o         \
-        $(BUILD)/pui-lexer.o         \
-        $(BUILD)/pui-node.o          \
-        $(BUILD)/pui-context.o       \
-        $(BUILD)/pui-value.o         \
-        $(BUILD)/pui-render.o        \
-        $(BUILD)/pui-container.o     \
-        $(BUILD)/pui-button.o        \
-        $(BUILD)/pui-label.o         \
-        $(BUILD)/pui-style.o         \
-        $(BUILD)/pui-misc.o          \
-        $(BUILD)/pui-pui.o
+        $(BUILD)/wm/wm.o
 
 BIN := $(BUILD)/sDesktop-linux
 
 all: $(BIN)
 
-$(BIN): $(OBJS)
-	$(CC) $(LDFLAGS) $(OBJS) -o $@
+$(BIN): $(OBJS) $(PUI_LIB) $(PSF_LIB)
+	$(CC) $(LDFLAGS) $(OBJS) $(PUI_LIB) $(PSF_LIB) -o $@
 	@echo "linux desktop binary: $@"
 
+$(PUI_LIB): $(PUI_SRCS) $(PUI_DIR)/Makefile.linux $(PSF_DIR)/psf.h
+	$(MAKE) -C $(PUI_DIR) -f Makefile.linux
+
+$(PSF_LIB): $(PSF_SRCS) $(PSF_DIR)/Makefile.linux
+	$(MAKE) -C $(PSF_DIR) -f Makefile.linux
+
 $(BUILD)/%.o: sDesktop/%.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-
-$(BUILD)/pui-commands.o:  $(PUI_SRC)/commands.c
-$(BUILD)/pui-parse.o:     $(PUI_SRC)/parser/parse.c
-$(BUILD)/pui-lexer.o:     $(PUI_SRC)/parser/lexer.c
-$(BUILD)/pui-node.o:      $(PUI_SRC)/parser/node.c
-$(BUILD)/pui-context.o:   $(PUI_SRC)/parser/context.c
-$(BUILD)/pui-value.o:     $(PUI_SRC)/parser/value.c
-$(BUILD)/pui-render.o:    $(PUI_SRC)/parser/render.c
-$(BUILD)/pui-container.o: $(PUI_SRC)/functions/container.c
-$(BUILD)/pui-button.o:    $(PUI_SRC)/functions/button.c
-$(BUILD)/pui-label.o:     $(PUI_SRC)/functions/label.c
-$(BUILD)/pui-style.o:     $(PUI_SRC)/functions/style.c
-$(BUILD)/pui-misc.o:      $(PUI_SRC)/functions/misc.c
-$(BUILD)/pui-pui.o:       $(PUI_SRC)/pui.c
-
-$(BUILD)/pui-%.o:
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -147,6 +128,8 @@ run-nodisplay: $(BIN) $(BUILD)/initramfs.cpio.gz
 
 clean:
 	rm -rf $(BUILD)
+	$(MAKE) -C $(PUI_DIR) -f Makefile.linux clean
+	$(MAKE) -C $(PSF_DIR) -f Makefile.linux clean
 
 # simply builds the iso
 iso: $(BIN) $(BUILD)/initramfs.cpio.gz

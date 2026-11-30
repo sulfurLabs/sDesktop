@@ -17,6 +17,7 @@
 #include "functions/container.h"
 #include "functions/button.h"
 #include "functions/label.h"
+#include "functions/text.h"
 #include "functions/style.h"
 #include "functions/misc.h"
 
@@ -32,6 +33,7 @@ static const pui_Cmd commands[] =
     { "Container", pui_Container },
     { "Button",    pui_Button },
     { "Label",     pui_Label },
+    { "Text",      pui_Text },
     { "Style",     pui_Style },
 
     //style properties
@@ -41,6 +43,8 @@ static const pui_Cmd commands[] =
     { "height",   pui_Height },
     { "padding",  pui_Padding },
     { "bg",       pui_Bg },
+    { "fg",       pui_Fg },
+    { "font",     pui_Font },
     { "anchor",   pui_Anchor },
     { "position", pui_Position },
     { "layout",   pui_Layout },

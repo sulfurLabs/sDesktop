@@ -2,6 +2,8 @@ Define Background argb(255, 0, 0, 80)
 //Define Background "$HOME/wallpapers/"
 
 //Styles
+Define DefaultFont "fonts/terminus/ter-powerline-v14n.psf"
+Define DefaultTextColor rgb(255, 255, 255)
 Define TaskbarBackground argb(255, 80, 80, 80)
 Define TaskbarHeight 5%
 Define TaskbarButtonHeight 100%

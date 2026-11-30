@@ -20,6 +20,7 @@
 #include "parser/node.h"
 #include "parser/render.h"
 #include "parser/value.h"
+#include "text/font.h"
 
 //the ui instance of a specific "context tree"
 // the host program (sDesktop) tells it which context is which target
@@ -421,8 +422,10 @@ void pui_Shutdown(void)
 {
     while (instancesFirst) pui_InstanceDrop(instancesFirst->id);
 
+    pui_FontClear();
     pui_ContextClear();
     pui_DefineClear();
+    pui_ResetResourceRoot();
 
     instancesLast = NULL;
     nextInstanceId = 0;

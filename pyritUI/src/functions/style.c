@@ -166,21 +166,52 @@ int pui_Padding(const char *args, void *user)
     return 1;
 }
 
+static int ParseColor(const char *who, const char *args, unsigned int *out, int *has)
+{
+    char value[PUI_ARGS_MAX];
+
+    if (!Value(args, value, sizeof(value))) return 0;
+    if (!pui_ValueColor(value, out))
+    {
+        printf("pui: (%s) cant draw '%s'\n", who, value);
+        return 0;
+    }
+
+    *has = 1;
+
+    return 1;
+}
+
 int pui_Bg(const char *args, void *user)
 {
     (void)user;
 
     pui_ParseState *s = pui_State();
-    char value[PUI_ARGS_MAX];
+
+    return ParseColor("bg", args, &s->color, &s->hasColor);
+}
+
+int pui_Fg(const char *args, void *user)
+{
+    (void)user;
+
+    pui_ParseState *s = pui_State();
+
+    return ParseColor("fg", args, &s->fgColor, &s->hasFg);
+}
+
+int pui_Font(const char *args, void *user)
+{
+    (void)user;
+
+    pui_ParseState *s = pui_State();
+    char value[PUI_PATH_MAX];
 
     if (!Value(args, value, sizeof(value))) return 0;
-    if (!pui_ValueColor(value, &s->color))
-    {
-        printf("pui: (bg) cant draw '%s'\n", value);
-        return 0;
-    }
+    if (!value[0]) return 0;
 
-    s->hasColor = 1;
+    snprintf(s->font, sizeof(s->font), "%s", value);
+    s->hasFont = 1;
 
     return 1;
 }
@@ -315,13 +346,34 @@ int pui_Position(const char *args, void *user)
             x.mode = PUI_POS_CENTER;
             x.value = 0;
             x.percent = 0;
+
+            xSet = 1;
         }
         if (!ySet)
         {
             y.mode = PUI_POS_CENTER;
             y.value = 0;
             y.percent = 0;
+
+            ySet = 1;
         }
+    }
+
+    if (xSet && !ySet && x.mode != PUI_POS_COORD)
+    {
+        y.mode = PUI_POS_CENTER;
+        y.value = 0;
+        y.percent = 0;
+
+        ySet = 1;
+    }
+    if (ySet && !xSet && y.mode != PUI_POS_COORD)
+    {
+        x.mode = PUI_POS_CENTER;
+        x.value = 0;
+        x.percent = 0;
+
+        xSet = 1;
     }
 
     s->positioned = 1;

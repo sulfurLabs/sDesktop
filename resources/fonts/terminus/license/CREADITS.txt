@@ -1,0 +1,26 @@
+Terminess Powerline (based on Terminus Font)
+===============================================
+
+Font family: Terminess Powerline
+Original font: Terminus Font
+Original font creator: Dimitar Zhekov
+Base version: Terminus Font 4.36
+
+Powerline symbols: Kim Silkebækken
+Powerline patching:
+- Nikolay Pavlov
+- Carl X. Su
+
+Source:
+https://github.com/powerline/fonts/tree/master/Terminus
+
+License:
+SIL Open Font License, Version 1.1 (OFL-1.1)
+
+The complete original OFL license text must be distributed
+alongside the font.
+
+This file is an attribution summary and does not replace
+the original license.
+
+The named authors and contributors do not endorse sDesktop.
