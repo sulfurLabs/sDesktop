@@ -99,8 +99,6 @@ pui_Entry *pui_Find(const char *name)
 static pui_Entry *pui_Fill(
     const char *name,
     pui_Function fn,
-    pui_Get get,
-    pui_Target *target,
     void *user
 ){
     if (!name || strlen(name) >= PUI_NAME_MAX) return NULL;
@@ -119,8 +117,6 @@ static pui_Entry *pui_Fill(
     }
 
     if (fn) e->fn = fn;
-    if (get) e->get = get;
-    if (target) e->target = target;
 
     e->user = user;
 
@@ -130,25 +126,7 @@ static pui_Entry *pui_Fill(
 int pui_RegisterFunction(const char *name, pui_Function fn, void *user)
 {
     if (!fn) return 0;
-    return pui_Fill(name, fn, NULL, NULL, user) ? 1 : 0;
-}
-int pui_RegisterProperty(const char *name, pui_Get get, void *user)
-{
-    if (!get) return 0;
-    return pui_Fill(name, NULL, get, NULL, user) ? 1 : 0;
-}
-
-void pui_ContextTarget(const char *name, pui_Target *target)
-{
-    pui_Fill(name, NULL, NULL, target, NULL);
-}
-
-const char *pui_Value(const char *name)
-{
-    pui_Entry *e = pui_Find(name);
-    if (!e || !e->get) return NULL;
-
-    return e->get(e->user);
+    return pui_Fill(name, fn, user) ? 1 : 0;
 }
 
 int pui_RunFunction(const char *name, const char *args)

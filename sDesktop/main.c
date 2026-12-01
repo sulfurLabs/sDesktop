@@ -81,13 +81,12 @@ int main(void)
     #endif
 
     PyritUILoad(NULL);
-    PyritUIDesktopAttach(&comp);
 
     //some demo windows
     window_t *win1 = WMCreateWindow(&wm, 150, 150, 300, 200);
     window_t *win2 = WMCreateWindow(&wm, 280, 280, 250, 150);
 
-    WindowDrawRect(win1, 0, 0, win1->width, win1->height, 0x002222aa);
+    /*WindowDrawRect(win1, 0, 0, win1->width, win1->height, 0x002222aa);
     WindowDrawRect(win1, 0, 0, win1->width, 1, 0x00ffffff);
     WindowDrawRect(win1, 0, win1->height - 1, win1->width, 1, 0x00ffffff);
     WindowDrawRect(win1, 0, 0, 1, win1->height, 0x00ffffff);
@@ -97,7 +96,10 @@ int main(void)
     WindowDrawRect(win2, 0, 0, win2->width, 1, 0x00ffffff);
     WindowDrawRect(win2, 0, win2->height - 1, win2->width, 1, 0x00ffffff);
     WindowDrawRect(win2, 0, 0, 1, win2->height, 0x00ffffff);
-    WindowDrawRect(win2, win2->width - 1, 0, 1, win2->height, 0x00ffffff);
+    WindowDrawRect(win2, win2->width - 1, 0, 1, win2->height, 0x00ffffff);*/
+
+    WindowSetTitle(win1, "sWindow 1");
+    WindowSetTitle(win2, "sWindow 2");
 
     //default cursor
     MouseSetCursor(&cursor, CUR_NORMAL);
@@ -114,15 +116,21 @@ int main(void)
     DesktopDraw: {
         //full screen draw at begin
         // just a solid blue background
-        createRect(
+        /*createRect(
             &comp,
             0, 0,
             CompWidth(&comp),
             CompHeight(&comp),
             bg
-        );
+        );*/
 
-        pyrit.Draw(0, 0, CompWidth(&comp), CompHeight(&comp));
+        PyritUIDesktopDraw(
+            &comp,
+            0,
+            0,
+            CompWidth(&comp),
+            CompHeight(&comp)
+        );
 
         WMComposite(&wm);
         DrawMouse(&comp, &cursor);
@@ -246,7 +254,7 @@ int main(void)
                 //redraws inside the damage box
                 createRect(&comp, x, y, w, h, bg);
 
-                pyrit.Draw(x, y, w, h);
+                PyritUIDesktopDraw(&comp, x, y, w, h);
 
                 WMCompositeRegion(&wm, x, y, w, h);
 

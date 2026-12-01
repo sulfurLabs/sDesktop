@@ -7,11 +7,51 @@
 // FILE: window.c
 //
 
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <pui.h>
 
 #include "window.h"
 #include "../log.h"
+
+static void WindowRender(window_t *win)
+{
+    char width[24];
+    char height[24];
+    pui_Arg args[3];
+    pui_Args list;
+    pui_Target target;
+
+    if (!win || !win->buffer) return;
+
+    snprintf(width, sizeof(width), "%d", win->width);
+    snprintf(height, sizeof(height), "%d", win->height);
+
+    args[0] = (pui_Arg){ "Window.title", win->title };
+    args[1] = (pui_Arg){ "Window.width", width };
+    args[2] = (pui_Arg){ "Window.height", height };
+
+    list.items = args;
+    list.count = 3;
+
+    target = (pui_Target)
+    {
+        win->buffer,
+        win->width,
+        win->height,
+        win->stride,
+        0,
+        0,
+        win->width,
+        win->height
+    };
+
+    pyrit.RenderContext("Window", &target, &list);
+
+    //the whole window changed
+    WindowDamage(win, 0, 0, win->width, win->height);
+}
 
 window_t *WindowCreate(int x, int y, int width, int height)
 {
@@ -41,6 +81,8 @@ window_t *WindowCreate(int x, int y, int width, int height)
     win->stride = width;
     memset(win->buffer, 0, (size_t)width * height * 4);
 
+    snprintf(win->title, sizeof(win->title), "sWindow");
+
     //the whole window is new so damage it
     win->dirty = 1;
     win->dx = 0;
@@ -48,7 +90,19 @@ window_t *WindowCreate(int x, int y, int width, int height)
     win->dw = width;
     win->dh = height;
 
+    WindowRender(win);
+
     return win;
+}
+
+void WindowSetTitle(window_t *win, const char *title)
+{
+    if (!win) return;
+
+    snprintf(win->title, sizeof(win->title), "%s", title ? title : "");
+
+    //title is drawn by the Window context
+    WindowRender(win);
 }
 
 void WindowDestroy(window_t *win)
@@ -146,12 +200,8 @@ void WindowMove(window_t *win, int x, int y)
     win->x = x;
     win->y = y;
 
-    //whole window moved so damage everything on screen
-    win->dirty = 1;
-    win->dx = 0;
-    win->dy = 0;
-    win->dw = win->width;
-    win->dh = win->height;
+    //moving only changes where the buffer is composited
+    // the ui doesnt need to rerender
 }
 
 void WindowResize(window_t *win, int width, int height)
@@ -187,11 +237,8 @@ void WindowResize(window_t *win, int width, int height)
         (size_t)(width * height - cpyh * width) * 4
     );
 
-    win->dirty = 1;
-    win->dx = 0;
-    win->dy = 0;
-    win->dw = width;
-    win->dh = height;
+    //Window Context needs the new size now
+    WindowRender(win);
 }
 
 //also needs a event when its back so the

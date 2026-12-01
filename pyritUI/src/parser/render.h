@@ -20,8 +20,6 @@ void pui_RenderTree(
     pui_Target *t,
     const char *context,
     const pui_Args *args,
-    const pui_Var *values,
-    int valueCount,
     int sx,
     int sy,
     int sw,

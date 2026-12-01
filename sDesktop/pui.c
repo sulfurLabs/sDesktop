@@ -22,80 +22,47 @@
 static char PyritUIDesktopValue[3][24];
 static char PyritUIPath[256];
 
-static const char *PyritUIDesktopWidth(void *user)
+void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
 {
-    compositor_t *comp = user;
-    snprintf(
-        PyritUIDesktopValue[0],
-        sizeof(PyritUIDesktopValue[0]),
-        "%d",
-        CompWidth(comp)
-    );
+    char width[24];
+    char height[24];
+    char pixels[24];
+    pui_Arg args[3];
+    pui_Args list;
+    pui_Target target;
 
-    return PyritUIDesktopValue[0];
-}
-static const char *PyritUIDesktopHeight(void *user)
-{
-    compositor_t *comp = user;
-    snprintf(
-        PyritUIDesktopValue[1],
-        sizeof(PyritUIDesktopValue[1]),
-        "%d",
-        CompHeight(comp)
-    );
+    if (!comp || !comp->fb.back) return;
+    if (w <= 0 || h <= 0) return;
 
-    return PyritUIDesktopValue[1];
-}
-static const char *PyritUIDesktopPixels(void *user)
-{
-    compositor_t *comp = user;
+    snprintf(width, sizeof(width), "%d", CompWidth(comp));
+    snprintf(height, sizeof(height), "%d", CompHeight(comp));
     snprintf(
-        PyritUIDesktopValue[2],
-        sizeof(PyritUIDesktopValue[2]),
+        pixels,
+        sizeof(pixels),
         "%d",
         CompWidth(comp) * CompHeight(comp)
     );
 
-    return PyritUIDesktopValue[2];
-}
+    args[0] = (pui_Arg){ "Desktop.width", width };
+    args[1] = (pui_Arg){ "Desktop.height", height };
+    args[2] = (pui_Arg){ "Desktop.pixels", pixels };
 
-void PyritUIDesktopAttach(compositor_t *comp)
-{
-    static pui_Target screen;
+    list.items = args;
+    list.count = 3;
 
-    screen = (pui_Target)
+    target = (pui_Target)
     {
         comp->fb.back,
-        0,
-        0,
         CompWidth(comp),
-        CompHeight(comp)
+        CompHeight(comp),
+        CompWidth(comp),
+        x,
+        y,
+        w,
+        h
     };
 
-    pyrit.Context("Desktop", &screen);
-    pyrit.RegisterProperty("Desktop.width", PyritUIDesktopWidth, comp);
-    pyrit.RegisterProperty("Desktop.height", PyritUIDesktopHeight, comp);
-    pyrit.RegisterProperty("Desktop.pixels", PyritUIDesktopPixels, comp);
-
-    /*
-    pyrit.Context("Window", &windowTarget);
-    pyrit.RegisterProperty("Window.title", PyritUIWindowTitle, win);
-    pyrit.RegisterProperty("Window.width", PyritUIWindowWidth, win);
-    pyrit.RegisterProperty("Window.height", PyritUIWindowHeight, win);
-    pyrit.RegisterProperty("Window.z", PyritUIWindowZ, win);*/
-    //Windows dont have a context, every window gets a instance
-    // and every one has a own target
-
-    //pyrit.RegisterFunction("SetContext", pyrit.SetContext, NULL);
-    //i want to create windows per pui so i can make buttons like start button, but i also need a popup version then
-    // so a plan would be to just make a Window and give it properties like SD_POPUP or SD_WIN
-    //
-    // or we just register, CreateWindow and CreatePopup.
-    //
-    // or we add the logic for PyritUI to register function names themself, and save those names as a function which can be called in
-    // PyritUI itself and we just tell the parser to e.g set properties like z-order or coordinates, etc
-    //
-    // havent decided what to choose yet, so this will stay a stupid comment.
+    pyrit.RenderContext("Desktop", &target, &list);
 }
 
 void PyritUILoad(const char *path)

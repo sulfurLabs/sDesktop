@@ -21,13 +21,6 @@ typedef struct
     char *value;
 } pui_DefineEntry;
 
-//values of a instance the copies of its <context>.* defines
-typedef struct
-{
-    char name[PUI_NAME_MAX];
-    char value[PUI_ARGS_MAX];
-} pui_Var;
-
 //one raw element of Array(...)
 // the pointers stay inside the parsed string
 typedef struct
@@ -54,8 +47,6 @@ int pui_ArgsValid(const pui_Args *args);
 const char *pui_Lookup(
     const pui_Args *args,
     const char *context,
-    const pui_Var *vars,
-    int varCount,
     const char *name
 );
 
@@ -66,8 +57,6 @@ int pui_ResolveLabel(
     const char *raw,
     const pui_Args *args,
     const char *context,
-    const pui_Var *vars,
-    int varCount,
     char *out,
     int max
 );

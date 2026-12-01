@@ -15,6 +15,9 @@
 #include "../display/comp.h"
 
 #define WINDOW_MAX 32 //i dont think if a maximum is good lol
+//TODO:
+// pyritUI should just replace the last lines with "..."
+#define WINDOW_TITLE_MAX 64
 
 typedef struct
 {
@@ -25,6 +28,8 @@ typedef struct
     int height;
     int visible;
 
+    char title[WINDOW_TITLE_MAX];
+
     uint32_t *buffer; // the apps backbuffer, like wayland wl_shm
     int stride;
 
@@ -33,14 +38,11 @@ typedef struct
     int dy;
     int dw;
     int dh;
-
-    pui_Target uitarget; //has to stay alive
-                         //pyrit has the pointer
-    int uiId;
 } window_t;
 
 window_t *WindowCreate(int x, int y, int width, int height);
 void WindowDestroy(window_t *win);
+void WindowSetTitle(window_t *win, const char *title);
 
 void WindowPutPixel(window_t *win, int x, int y, uint32_t color);
 void WindowDrawRect(

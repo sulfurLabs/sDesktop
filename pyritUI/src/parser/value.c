@@ -567,8 +567,6 @@ static const char *ContextValue(const char *context, const char *name)
 const char *pui_Lookup(
     const pui_Args *args,
     const char *context,
-    const pui_Var *vars,
-    int varCount,
     const char *name
 ){
     char trimmed[PUI_NAME_MAX];
@@ -587,18 +585,6 @@ const char *pui_Lookup(
     val = ArgsValue(args, name);
     if (val) return val;
 
-    val = pui_Value(name);
-    if (val) return val;
-
-    //instance value / default copied
-    if (vars)
-    {
-        for (int i = 0; i < varCount; i++)
-        {
-            if (strcmp(vars[i].name, name) == 0) return vars[i].value;
-        }
-    }
-
     //default context
     val = ContextValue(context, name);
     if (val) return val;
@@ -611,8 +597,6 @@ int pui_ResolveLabel(
     const char *raw,
     const pui_Args *args,
     const char *context,
-    const pui_Var *vars,
-    int varCount,
     char *out,
     int max
 ){
@@ -644,7 +628,7 @@ int pui_ResolveLabel(
         if (limit <= inner || limit[-1] != ')') return 0;
         if (!pui_LookupName(inner, limit - 1, name, sizeof(name))) return 0;
 
-        val = pui_Lookup(args, context, vars, varCount, name);
+        val = pui_Lookup(args, context, name);
 
         if (!val) return 0;
         if ((int)strlen(val) >= max) return 0;
@@ -655,15 +639,5 @@ int pui_ResolveLabel(
     }
 
     //plain text or a define name
-    val = pui_Value(p);
-    if (val)
-    {
-        if ((int)strlen(val) >= max) return 0;
-
-        strcpy(out, val);
-
-        return (int)strlen(val);
-    }
-
     return pui_ExpandArg(p, out, max);
 }

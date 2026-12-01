@@ -112,7 +112,7 @@ int pui_Bind(const char *args, void *user)
     if (!args) return 0;
 
     c = pui_State()->context;
-    val = pui_Lookup(NULL, c ? c->name : NULL, NULL, 0, args);
+    val = pui_Lookup(NULL, c ? c->name : NULL, args);
 
     if (!val)
     {

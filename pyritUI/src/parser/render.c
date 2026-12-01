@@ -23,8 +23,6 @@ typedef struct
 
     const char *context;
     const pui_Args *args;
-    const pui_Var *values;
-    int valueCount;
 
     //the damage region on screen
     int sx;
@@ -152,8 +150,8 @@ static pui_Rect VisibleClip(const pui_Render *l, pui_Rect clip, pui_Rect box)
     if (clip.w <= 0 || clip.h <= 0) return vis;
 
     //damage region
-    dx1 = (long long)l->sx - t->x;
-    dy1 = (long long)l->sy - t->y;
+    dx1 = l->sx;
+    dy1 = l->sy;
     dx2 = dx1 + l->sw;
     dy2 = dy1 + l->sh;
 
@@ -537,8 +535,6 @@ static void RenderNode(
                 n->label,
                 l->args,
                 l->context,
-                l->values,
-                l->valueCount,
                 text,
                 sizeof(text)
             )
@@ -565,8 +561,6 @@ void pui_RenderTree(
     pui_Target *t,
     const char *context,
     const pui_Args *args,
-    const pui_Var *values,
-    int valueCount,
     int sx,
     int sy,
     int sw,
@@ -580,17 +574,12 @@ void pui_RenderTree(
     if (t->w <= 0 || t->h <= 0) return;
     if (args && !pui_ArgsValid(args)) return;
 
-    //old api has 0
-    if (t->stride < 0) return;
-
-    stride = t->stride ? t->stride : t->w;
+    stride = t->stride;
     if (stride < t->w) return;
 
     l.t = t;
     l.context = context;
     l.args = args;
-    l.values = values;
-    l.valueCount = valueCount;
     l.stride = stride;
     l.sx = sx;
     l.sy = sy;

@@ -21,7 +21,6 @@
 #define PUI_SCAN_MAX           8 //nested args text depth
 #define PUI_FUNCTIONS_MAX     64 //the stylesheet should still be simple ig
 #define PUI_DEFINES_MAX       32
-#define PUI_INSTANCE_VARS_MAX 16 //instance copies of the <context>.* defines
 
 //default styles
 #define PUI_BUTTON_W 64 //otherwise the button wouldnt be visible
