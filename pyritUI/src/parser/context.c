@@ -42,11 +42,11 @@ static int PropertyName(const char *name)
     return 1;
 }
 
-static pui_Property *FindProperty(pui_Context *c, const char *name)
+static pui_Property *FindProperty(pui_Property *list, const char *name)
 {
-    if (!c || !name) return NULL;
+    if (!name) return NULL;
 
-    for (pui_Property *p = c->properties; p; p = p->next)
+    for (pui_Property *p = list; p; p = p->next)
     {
         if (strcmp(p->name, name) == 0) return p;
     }
@@ -54,9 +54,9 @@ static pui_Property *FindProperty(pui_Context *c, const char *name)
     return NULL;
 }
 
-static void ClearProperties(pui_Context *c)
+static void ClearProperties(pui_Property **list)
 {
-    pui_Property *p = c->properties;
+    pui_Property *p = *list;
 
     while (p)
     {
@@ -69,27 +69,20 @@ static void ClearProperties(pui_Context *c)
         p = next;
     }
 
-    c->properties = NULL;
+    *list = NULL;
 }
 
-const char *pui_ContextPropertyGet(pui_Context *c, const char *name)
-{
-    pui_Property *p = FindProperty(c, name);
-
-    if (!p) return NULL;
-
-    return p->value;
-}
-
-int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value)
-{
-    if (!c || !value || !PropertyName(name)) return 0;
-
-    pui_Property *p = FindProperty(c, name);
+static int SetPropertyInList(
+    pui_Property **list,
+    const char *name,
+    const char *value
+){
+    pui_Property *p = FindProperty(*list, name);
 
     //setting an existing property only replaces its value
     if (p)
     {
+        if (strcmp(p->value, value) == 0) return 1;
         char *copy = strdup(value);
 
         if (!copy)
@@ -129,7 +122,7 @@ int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value)
         return 0;
     }
 
-    pui_Property **link = &c->properties;
+    pui_Property **link = list;
 
     while (*link) link = &(*link)->next;
 
@@ -138,11 +131,40 @@ int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value)
     return 1;
 }
 
+const char *pui_ContextPropertyGet(pui_Context *c, const char *name)
+{
+    pui_Property *p;
+
+    if (!c || !name) return NULL;
+
+    p = FindProperty(c->runtime, name);
+    if (p) return p->value;
+
+    p = FindProperty(c->properties, name);
+    if (p) return p->value;
+
+    return NULL;
+}
+
+int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value)
+{
+    if (!c || !value || !PropertyName(name)) return 0;
+
+    return SetPropertyInList(&c->runtime, name, value);
+}
+
+int pui_ContextPropertySetDefault(pui_Context *c, const char *name, const char *value)
+{
+    if (!c || !value || !PropertyName(name)) return 0;
+
+    return SetPropertyInList(&c->properties, name, value);
+}
+
 int pui_ContextPropertyRemove(pui_Context *c, const char *name)
 {
     if (!c || !PropertyName(name)) return 0;
 
-    pui_Property **link = &c->properties;
+    pui_Property **link = &c->runtime;
 
     while (*link)
     {
@@ -227,7 +249,8 @@ void pui_ContextClear(void)
     {
         pui_Context *next = c->next;
 
-        ClearProperties(c);
+        ClearProperties(&c->runtime);
+        ClearProperties(&c->properties);
         pui_NodeFree(c->root);
         free(c);
 

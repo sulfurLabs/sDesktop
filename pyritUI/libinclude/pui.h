@@ -12,6 +12,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef PUI_ARGS_MAX
+#define PUI_ARGS_MAX 1024
+#endif
+
 typedef int (*pui_Function)(const char *args, void *user);
 
 typedef struct
@@ -24,7 +28,7 @@ typedef struct
     // set it to the target size for a full redraw
     int dx, dy, dw, dh;
 } pui_Target;
-
+/*
 //per-render args
 typedef struct
 {
@@ -36,7 +40,7 @@ typedef struct
     const pui_Arg *items;
     size_t count;
 } pui_Args;
-
+*/
 struct pyrit
 {
     int (*Init)(void);
@@ -46,7 +50,11 @@ struct pyrit
     int (*RunFunction)(const char *name, const char *args);
     int (*ExpandArg)(const char *arg, char *out, int max);
 
-    int (*SetProperty)(const char *context, const char *name, const char *value);
+    int (*SetProperty)(
+        const char *context,
+        const char *name,
+        const char *value
+    );
     int (*GetProperty)(
         const char *context,
         const char *name,
@@ -65,8 +73,7 @@ struct pyrit
 
     int (*RenderContext)(
         const char *name,
-        pui_Target *target,
-        const pui_Args *args
+        pui_Target *target
     );
 };
 

@@ -33,7 +33,13 @@ typedef struct
 int WMInit(wm_t *wm, compositor_t *comp);
 void WMUnInit(wm_t *wm);
 
-window_t *WMCreateWindow(wm_t *wm, int x, int y, int width, int height);
+window_t *WMCreateWindow(
+    wm_t *wm,
+    int x,
+    int y,
+    int client_width,
+    int client_height
+);
 void WMDestroyWindow(wm_t *wm, window_t *win);
 void WMCompositeRegion(wm_t *wm, int x, int y, int w, int h);
 void WMComposite(wm_t *wm);

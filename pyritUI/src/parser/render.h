@@ -19,7 +19,6 @@ void pui_RenderTree(
     const pui_Node *root,
     pui_Target *t,
     const char *context,
-    const pui_Args *args,
     int sx,
     int sy,
     int sw,

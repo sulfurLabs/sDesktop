@@ -21,34 +21,51 @@
 
 static char PyritUIDesktopValue[3][24];
 static char PyritUIPath[256];
+static int DesktopPropInit;
+static int DesktopPropWidth;
+static int DesktopPropHeight;
 
-void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
+void PyritUIDesktopSync(compositor_t *comp)
 {
     char width[24];
     char height[24];
     char pixels[24];
-    pui_Arg args[3];
-    pui_Args list;
+    int w;
+    int h;
+
+    if (!comp) return;
+
+    w = CompWidth(comp);
+    h = CompHeight(comp);
+
+    if (DesktopPropInit && w == DesktopPropWidth && h == DesktopPropHeight)
+    {
+        return;
+    }
+
+    snprintf(width, sizeof(width), "%d", w);
+    snprintf(height, sizeof(height), "%d", h);
+    snprintf(pixels, sizeof(pixels), "%d", w * h);
+
+    if (
+        pyrit.SetProperty("Desktop", "width", width) &&
+        pyrit.SetProperty("Desktop", "height", height) &&
+        pyrit.SetProperty("Desktop", "pixels", pixels)
+    ){
+        DesktopPropInit = 1;
+        DesktopPropWidth = w;
+        DesktopPropHeight = h;
+    }
+}
+
+void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
+{
     pui_Target target;
 
     if (!comp || !comp->fb.back) return;
     if (w <= 0 || h <= 0) return;
 
-    snprintf(width, sizeof(width), "%d", CompWidth(comp));
-    snprintf(height, sizeof(height), "%d", CompHeight(comp));
-    snprintf(
-        pixels,
-        sizeof(pixels),
-        "%d",
-        CompWidth(comp) * CompHeight(comp)
-    );
-
-    args[0] = (pui_Arg){ "Desktop.width", width };
-    args[1] = (pui_Arg){ "Desktop.height", height };
-    args[2] = (pui_Arg){ "Desktop.pixels", pixels };
-
-    list.items = args;
-    list.count = 3;
+    PyritUIDesktopSync(comp);
 
     target = (pui_Target)
     {
@@ -62,11 +79,15 @@ void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
         h
     };
 
-    pyrit.RenderContext("Desktop", &target, &list);
+    pyrit.RenderContext("Desktop", &target);
 }
 
 void PyritUILoad(const char *path)
 {
+    DesktopPropInit = 0;
+    DesktopPropWidth = 0;
+    DesktopPropHeight = 0;
+
     if (!pyrit.Init()) return;
 
     //linux has env but sulfurOS not so

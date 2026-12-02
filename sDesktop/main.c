@@ -81,10 +81,11 @@ int main(void)
     #endif
 
     PyritUILoad(NULL);
+    PyritUIDesktopSync(&comp);
 
     //some demo windows
-    window_t *win1 = WMCreateWindow(&wm, 150, 150, 300, 200);
-    window_t *win2 = WMCreateWindow(&wm, 280, 280, 250, 150);
+    window_t *win1 = WMCreateWindow(&wm, 390, 150, 500, 300);
+    window_t *win2 = WMCreateWindow(&wm, 465, 225, 350, 180);
 
     /*WindowDrawRect(win1, 0, 0, win1->width, win1->height, 0x002222aa);
     WindowDrawRect(win1, 0, 0, win1->width, 1, 0x00ffffff);

@@ -112,7 +112,7 @@ int pui_Bind(const char *args, void *user)
     if (!args) return 0;
 
     c = pui_State()->context;
-    val = pui_Lookup(NULL, c ? c->name : NULL, args);
+    val = pui_Lookup(c ? c->name : NULL, args);
 
     if (!val)
     {
@@ -177,7 +177,7 @@ int pui_SetArg(const char *args, void *user)
         if (!pui_ValueArray(expanded, &array)) return 0;
     }
 
-    return pui_ContextPropertySet(c, local, expanded);
+    return pui_ContextPropertySetDefault(c, local, expanded);
 }
 
 int pui_OnHover(const char *args, void *user)

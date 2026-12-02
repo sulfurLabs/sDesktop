@@ -7,6 +7,7 @@
 // FILE: pui.c
 //
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,124 @@ int pui_SetProperty(
     return pui_ContextPropertySet(c, name, value);
 }
 
+static int ParseArrayValue(
+    const char *value,
+    char *expanded,
+    size_t expanded_size,
+    pui_Array *out
+){
+    if (!value || !expanded || !out) return 0;
+    if (pui_ExpandArg(value, expanded, (int)expanded_size) <= 0) return 0;
+
+    return pui_ValueArray(expanded, out);
+}
+
+static int GetArrayItem(
+    const char *context,
+    const char *value,
+    size_t index,
+    char *out,
+    size_t out_size
+){
+    char expanded[PUI_ARGS_MAX];
+    char item[PUI_ARGS_MAX];
+    char resolved[PUI_ARGS_MAX];
+    pui_Array array;
+    int len;
+
+    if (!out || !out_size || out_size > (size_t)INT_MAX) return 0;
+    if (!ParseArrayValue(value, expanded, sizeof(expanded), &array)) return 0;
+    if (index >= (size_t)array.count) return 0;
+
+    if (array.items[index].len <= 0) return 0;
+    if ((size_t)array.items[index].len >= sizeof(item)) return 0;
+
+    memcpy(
+        item,
+        array.items[index].start,
+        (size_t)array.items[index].len
+    );
+    item[array.items[index].len] = '\0';
+
+    len = pui_ResolveLabel(item, context, resolved, sizeof(resolved));
+
+    if (len <= 0)
+    {
+        if (strcmp(item, "\"\"") != 0) return 0;
+
+        resolved[0] = '\0';
+        len = 0;
+    }
+
+    if ((size_t)len >= out_size) return 0;
+
+    memcpy(out, resolved, (size_t)len + 1);
+
+    return 1;
+}
+
+//splits [index] (optional trailing) from the property name
+static int SplitPropertyName(
+    const char *name,
+    char *base,
+    size_t base_size,
+    size_t *index,
+    int *has_index
+){
+    const char *open;
+    const char *p;
+    size_t len;
+    size_t value = 0;
+    int digits = 0;
+
+    if (!name || !base || !base_size || !index || !has_index) return 0;
+
+    *has_index = 0;
+    *index = 0;
+
+    open = strchr(name, '[');
+
+    if (!open)
+    {
+        if (strchr(name, ']')) return 0;
+
+        len = strlen(name);
+        if (len >= base_size) return 0;
+
+        memcpy(base, name, len + 1);
+
+        return 1;
+    }
+
+    len = (size_t)(open - name);
+    if (!len || len >= base_size) return 0;
+
+    memcpy(base, name, len);
+    base[len] = '\0';
+
+    p = open + 1;
+
+    while (*p >= '0' && *p <= '9')
+    {
+        size_t digit = (size_t)(*p - '0');
+
+        if (value > ((size_t)-1 - digit) / 10) return 0;
+
+        value = value * 10 + digit;
+        p++;
+        digits++;
+    }
+
+    if (!digits) return 0;
+    if (*p != ']') return 0;
+    if (p[1] != '\0') return 0;
+
+    *index = value;
+    *has_index = 1;
+
+    return 1;
+}
+
 int pui_GetProperty(
     const char *context,
     const char *name,
@@ -42,15 +161,39 @@ int pui_GetProperty(
 ){
     pui_Context *c;
     const char *property;
+    char base[PUI_NAME_MAX];
+    size_t index;
+    int has_index;
     size_t len;
 
     if (!value || !value_size) return 0;
 
+    if (!SplitPropertyName
+        (
+            name,
+            base,
+            sizeof(base),
+            &index,
+            &has_index
+        )
+    ) return 0;
+
     c = pui_ContextFind(context);
     if (!c) return 0;
 
-    property = pui_ContextPropertyGet(c, name);
+    property = pui_ContextPropertyGet(c, base);
     if (!property) return 0;
+
+    if (has_index)
+    {
+        return GetArrayItem(
+            context,
+            property,
+            index,
+            value,
+            value_size
+        );
+    }
 
     len = strlen(property);
     if (len >= value_size) return 0;
@@ -69,12 +212,12 @@ int pui_RemoveProperty(const char *context, const char *name)
     return pui_ContextPropertyRemove(c, name);
 }
 
-//renders context directly from the tree
+//renders a context directly from the tree (with runtime properties)
 // also nothing is saved after this function
+// rendering of same named context doesnt work yet tho
 int pui_RenderContext(
     const char *name,
-    pui_Target *target,
-    const pui_Args *args
+    pui_Target *target
 ){
     pui_Context *c;
     int dx;
@@ -89,9 +232,6 @@ int pui_RenderContext(
 
     //needs a real stride
     if (target->stride < target->w) return 0;
-
-    //reject bad args before any pixel gets touched
-    if (!pui_ArgsValid(args)) return 0;
 
     c = pui_ContextFind(name);
     if (!c || !c->root) return 0;
@@ -114,7 +254,6 @@ int pui_RenderContext(
         c->root,
         target,
         c->name,
-        args,
         dx,
         dy,
         dw,
@@ -143,7 +282,6 @@ static void DumpSize(const pui_Size *s)
 static void DumpNodes(
     const pui_Node *n,
     const char *context,
-    const pui_Args *args,
     int depth
 ){
     for (; n; n = n->next)
@@ -177,7 +315,6 @@ static void DumpNodes(
             if (
                 pui_ResolveLabel(
                     n->label,
-                    args,
                     context,
                     text,
                     sizeof(text)
@@ -189,7 +326,7 @@ static void DumpNodes(
 
         printf("\n");
 
-        DumpNodes(n->kids, context, args, depth + 2);
+        DumpNodes(n->kids, context, depth + 2);
     }
 }
 
@@ -207,7 +344,12 @@ void pui_DrawDiag(void)
             printf("pui:   property %s.%s = %s\n", c->name, p->name, p->value);
         }
 
-        DumpNodes(c->root, c->name, NULL, 2);
+        for (pui_Property *p = c->runtime; p; p = p->next)
+        {
+            printf("pui:   runtime %s.%s = %s\n", c->name, p->name, p->value);
+        }
+
+        DumpNodes(c->root, c->name, 2);
     }
 }
 

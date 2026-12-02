@@ -26,6 +26,7 @@ typedef struct pui_Context
     char name[PUI_NAME_MAX];
     pui_Node *root;
     pui_Property *properties;
+    pui_Property *runtime;
 
     struct pui_Context *next;
 } pui_Context;
@@ -38,6 +39,7 @@ void pui_ContextClear(void);
 
 const char *pui_ContextPropertyGet(pui_Context *c, const char *name);
 int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value);
+int pui_ContextPropertySetDefault(pui_Context *c, const char *name, const char *value);
 int pui_ContextPropertyRemove(pui_Context *c, const char *name);
 
 int pui_SetContext(const char *args, void *user);

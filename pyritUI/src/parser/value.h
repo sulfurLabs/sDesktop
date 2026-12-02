@@ -43,9 +43,7 @@ const char *pui_DefineName(int index);
 const char *pui_DefineValue(int index);
 
 int pui_LookupName(const char *start, const char *end, char *name, int max);
-int pui_ArgsValid(const pui_Args *args);
 const char *pui_Lookup(
-    const pui_Args *args,
     const char *context,
     const char *name
 );
@@ -55,7 +53,6 @@ int pui_DefineCount(void);
 
 int pui_ResolveLabel(
     const char *raw,
-    const pui_Args *args,
     const char *context,
     char *out,
     int max

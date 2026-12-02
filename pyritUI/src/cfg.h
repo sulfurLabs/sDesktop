@@ -11,7 +11,9 @@
 #define PUI_CFG_H 1
 
 #define PUI_NAME_MAX          32 //names defines and id
+//#ifndef PUI_ARGS_MAX
 #define PUI_ARGS_MAX        1024 //nested calls r many args
+//#endif
 #define PUI_PATH_MAX         256
 #define PUI_DEPTH_MAX          8 //nesting limit (define + include files)
 #define PUI_NEST_MAX          32

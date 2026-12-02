@@ -22,16 +22,35 @@
 typedef struct
 {
     int id;
-    int x;
+    int x; //(outer win pos)
     int y;
-    int width;
-    int height;
+
+    int outer_width;
+    int outer_height;
+
     int visible;
 
     char title[WINDOW_TITLE_MAX];
 
-    uint32_t *buffer; // the apps backbuffer, like wayland wl_shm
+    uint32_t *deco; //decoration buffer
+    int deco_stride;
+
+    uint32_t *buffer; //the apps backbuffer, like wayland wl_shm
     int stride;
+
+    //client area inside the decoration
+    // (from Window.content.area)
+    int inset_top;
+    int inset_right;
+    int inset_bottom;
+    int inset_left;
+
+    int client_x;
+    int client_y;
+    int client_width;
+    int client_height;
+
+    compositor_t *comp;
 
     int dirty;
     int dx;
@@ -40,7 +59,7 @@ typedef struct
     int dh;
 } window_t;
 
-window_t *WindowCreate(int x, int y, int width, int height);
+window_t *WindowCreate(int x, int y, int client_width, int client_height);
 void WindowDestroy(window_t *win);
 void WindowSetTitle(window_t *win, const char *title);
 
@@ -54,9 +73,9 @@ void WindowDrawRect(
     uint32_t color
 );
 
-void WindowDamage(window_t *win, int x, int y, int w, int h);
+void WindowDamage(window_t *win);
 void WindowMove(window_t *win, int x, int y);
-void WindowResize(window_t *win, int width, int height);
+void WindowResize(window_t *win, int client_width, int client_height);
 void WindowShow(window_t *win);
 void WindowHide(window_t *win);
 

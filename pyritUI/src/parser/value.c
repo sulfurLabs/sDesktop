@@ -503,46 +503,6 @@ int pui_LookupName(const char *start, const char *end, char *name, int max)
     return 1;
 }
 
-//render args are ownered by caller
-int pui_ArgsValid(const pui_Args *args)
-{
-    if (!args) return 1;
-    if (args->count == 0) return 1;
-    if (!args->items) return 0;
-
-    for (size_t i = 0; i < args->count; i++)
-    {
-        const char *name = args->items[i].name;
-        const char *value = args->items[i].value;
-
-        if (!name || !value) return 0;
-        if (!name[0]) return 0;
-        if (strlen(name) >= PUI_NAME_MAX) return 0;
-
-        for (size_t j = 0; j < i; j++)
-        {
-            if (strcmp(args->items[j].name, name) == 0) return 0;
-        }
-    }
-
-    return 1;
-}
-
-static const char *ArgsValue(const pui_Args *args, const char *name)
-{
-    if (!args || args->count == 0 || !args->items) return NULL;
-
-    for (size_t i = 0; i < args->count; i++)
-    {
-        if (strcmp(args->items[i].name, name) == 0)
-        {
-            return args->items[i].value;
-        }
-    }
-
-    return NULL;
-}
-
 //Window.title would be
 // the title of the Window
 static const char *ContextValue(const char *context, const char *name)
@@ -565,7 +525,6 @@ static const char *ContextValue(const char *context, const char *name)
 }
 
 const char *pui_Lookup(
-    const pui_Args *args,
     const char *context,
     const char *name
 ){
@@ -573,7 +532,6 @@ const char *pui_Lookup(
     const char *val;
 
     if (!name) return NULL;
-    if (!pui_ArgsValid(args)) return NULL;
 
     if (!pui_LookupName(name, name + strlen(name), trimmed, sizeof(trimmed)))
     {
@@ -582,10 +540,8 @@ const char *pui_Lookup(
 
     name = trimmed;
 
-    val = ArgsValue(args, name);
-    if (val) return val;
-
-    //default context
+    //runtime properties first
+    // and then SetArg defaults
     val = ContextValue(context, name);
     if (val) return val;
 
@@ -595,7 +551,6 @@ const char *pui_Lookup(
 
 int pui_ResolveLabel(
     const char *raw,
-    const pui_Args *args,
     const char *context,
     char *out,
     int max
@@ -628,7 +583,7 @@ int pui_ResolveLabel(
         if (limit <= inner || limit[-1] != ')') return 0;
         if (!pui_LookupName(inner, limit - 1, name, sizeof(name))) return 0;
 
-        val = pui_Lookup(args, context, name);
+        val = pui_Lookup(context, name);
 
         if (!val) return 0;
         if ((int)strlen(val) >= max) return 0;

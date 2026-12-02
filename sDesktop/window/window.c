@@ -10,54 +10,170 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <pui.h>
 
 #include "window.h"
 #include "../log.h"
 
+static int ParsePixels(const char *value, int *out)
+{
+    const char *p = value;
+    int pixels = 0;
+    int digits = 0;
+
+    if (!value || !out) return 0;
+
+    while (*p == ' ' || *p == '\t') p++;
+
+    while (*p >= '0' && *p <= '9')
+    {
+        int digit = *p - '0';
+
+        if (pixels > (INT_MAX - digit) / 10) return 0;
+
+        pixels = pixels * 10 + digit;
+        p++;
+        digits++;
+    }
+
+    if (!digits) return 0;
+
+    while (*p == ' ' || *p == '\t') p++;
+
+    if (p[0] == 'p' && p[1] == 'x') p += 2;
+
+    while (*p == ' ' || *p == '\t') p++;
+
+    if (*p) return 0;
+
+    *out = pixels;
+
+    return 1;
+}
+
+static void WindowReadInsets(window_t *win)
+{
+    char top[32];
+    char right[32];
+    char bottom[32];
+    char left[32];
+    int area[4];
+
+    if (!win) return;
+
+    if (!pyrit.GetProperty("Window", "content.area[0]", top, sizeof(top))) return;
+    if (!pyrit.GetProperty("Window", "content.area[1]", right, sizeof(right))) return;
+    if (!pyrit.GetProperty("Window", "content.area[2]", bottom, sizeof(bottom))) return;
+    if (!pyrit.GetProperty("Window", "content.area[3]", left, sizeof(left))) return;
+
+    if (!ParsePixels(top, &area[0])) return;
+    if (!ParsePixels(right, &area[1])) return;
+    if (!ParsePixels(bottom, &area[2])) return;
+    if (!ParsePixels(left, &area[3])) return;
+
+    //top right bottom left
+    win->inset_top = area[0];
+    win->inset_right = area[1];
+    win->inset_bottom = area[2];
+    win->inset_left = area[3];
+}
+
+static int SizeAdd(int a, int b, int *out)
+{
+    if (a < 0 || b < 0) return 0;
+    if (a > INT_MAX - b) return 0;
+
+    *out = a + b;
+
+    return 1;
+}
+
+static int BufferBytes(int width, int height, size_t *out)
+{
+    size_t pixels;
+
+    if (width <= 0 || height <= 0) return 0;
+
+    if ((size_t)height > (size_t)-1 / (size_t)width) return 0;
+
+    pixels = (size_t)width * (size_t)height;
+    if (pixels > (size_t)-1 / 4) return 0;
+
+    *out = pixels * 4;
+
+    return 1;
+}
+
+static int WindowCalcOuter(
+    window_t *win,
+    int client_width,
+    int client_height,
+    int *outer_width,
+    int *outer_height
+){
+    int width;
+    int height;
+
+    if (client_width <= 0 || client_height <= 0) return 0;
+
+    if (!SizeAdd(client_width, win->inset_left, &width)) return 0;
+    if (!SizeAdd(width, win->inset_right, &width)) return 0;
+    if (!SizeAdd(client_height, win->inset_top, &height)) return 0;
+    if (!SizeAdd(height, win->inset_bottom, &height)) return 0;
+
+    *outer_width = width;
+    *outer_height = height;
+
+    return 1;
+}
+
+//just decoration is made with pyritUI
 static void WindowRender(window_t *win)
 {
     char width[24];
     char height[24];
-    pui_Arg args[3];
-    pui_Args list;
+    //pui_Arg args[3];
+    //pui_Args list;
     pui_Target target;
 
-    if (!win || !win->buffer) return;
+    if (!win || !win->deco) return;
 
-    snprintf(width, sizeof(width), "%d", win->width);
-    snprintf(height, sizeof(height), "%d", win->height);
+    snprintf(width, sizeof(width), "%d", win->outer_width);
+    snprintf(height, sizeof(height), "%d", win->outer_height);
 
-    args[0] = (pui_Arg){ "Window.title", win->title };
-    args[1] = (pui_Arg){ "Window.width", width };
-    args[2] = (pui_Arg){ "Window.height", height };
-
-    list.items = args;
-    list.count = 3;
+    //all windows have the same property names
+    // so we need to reset them every new draw
+    pyrit.SetProperty("Window", "title", win->title);
+    pyrit.SetProperty("Window", "width", width);
+    pyrit.SetProperty("Window", "height", height);
 
     target = (pui_Target)
     {
-        win->buffer,
-        win->width,
-        win->height,
-        win->stride,
+        win->deco,
+        win->outer_width,
+        win->outer_height,
+        win->deco_stride,
         0,
         0,
-        win->width,
-        win->height
+        win->outer_width,
+        win->outer_height
     };
 
-    pyrit.RenderContext("Window", &target, &list);
+    pyrit.RenderContext("Window", &target);
 
-    //the whole window changed
-    WindowDamage(win, 0, 0, win->width, win->height);
+    WindowDamage(win);
 }
 
-window_t *WindowCreate(int x, int y, int width, int height)
+window_t *WindowCreate(int x, int y, int client_width, int client_height)
 {
     window_t *win;
+    size_t deco_bytes;
+    size_t client_bytes;
+    int outer_width;
+    int outer_height;
 
-    if (width <= 0 || height <= 0) return NULL;
+    if (client_width <= 0 || client_height <= 0) return NULL;
 
     win = malloc(sizeof(window_t));
     if (!win) return NULL;
@@ -67,28 +183,61 @@ window_t *WindowCreate(int x, int y, int width, int height)
     win->id = -1;
     win->x = x;
     win->y = y;
-    win->width = width;
-    win->height = height;
+    win->client_width = client_width;
+    win->client_height = client_height;
     win->visible = 1;
 
-    win->buffer = malloc((size_t)width * height * 4);
-    if (!win->buffer)
+    snprintf(win->title, sizeof(win->title), "sWindow");
+
+    WindowReadInsets(win);
+
+    if (
+        !WindowCalcOuter(
+            win,
+            client_width,
+            client_height,
+            &outer_width,
+            &outer_height
+        )
+    ){
+        free(win);
+        return NULL;
+    }
+
+    if (!BufferBytes(outer_width, outer_height, &deco_bytes))
+    {
+        free(win);
+        return NULL;
+    }
+    if (!BufferBytes(client_width, client_height, &client_bytes))
     {
         free(win);
         return NULL;
     }
 
-    win->stride = width;
-    memset(win->buffer, 0, (size_t)width * height * 4);
+    win->deco = malloc(deco_bytes);
+    win->buffer = malloc(client_bytes);
+    if (!win->deco)
+    {
+        free(win);
+        return NULL;
+    }
+    if (!win->buffer)
+    {
+        free(win->deco);
+        free(win);
+        return NULL;
+    }
 
-    snprintf(win->title, sizeof(win->title), "sWindow");
+    memset(win->deco, 0, deco_bytes);
+    memset(win->buffer, 0, client_bytes);
 
-    //the whole window is new so damage it
-    win->dirty = 1;
-    win->dx = 0;
-    win->dy = 0;
-    win->dw = width;
-    win->dh = height;
+    win->outer_width = outer_width;
+    win->outer_height = outer_height;
+    win->deco_stride = outer_width;
+    win->stride = client_width;
+    win->client_x = win->inset_left;
+    win->client_y = win->inset_top;
 
     WindowRender(win);
 
@@ -109,6 +258,11 @@ void WindowDestroy(window_t *win)
 {
     if (!win) return;
 
+    if (win->deco)
+    {
+        free(win->deco);
+        win->deco = NULL;
+    }
     if (win->buffer)
     {
         free(win->buffer);
@@ -122,11 +276,11 @@ void WindowPutPixel(window_t *win, int x, int y, uint32_t color)
 {
     if (!win) return;
     if (!win->buffer) return;
-    if (x < 0 || x >= win->width) return;
-    if (y < 0 || y >= win->height) return;
+    if (x < 0 || x >= win->client_width) return;
+    if (y < 0 || y >= win->client_height) return;
 
     win->buffer[y * win->stride + x] = color;
-    WindowDamage(win, x, y, 1, 1);
+    WindowDamage(win);
 }
 
 //this as a test for the window buffer
@@ -144,8 +298,8 @@ void WindowDrawRect(
     if (width <= 0 || height <= 0) return;
     if (x < 0) { width += x; x = 0; }
     if (y < 0) { height += y; y = 0; }
-    if (x + width > win->width) width = win->width - x;
-    if (y + height > win->height) height = win->height - y;
+    if (x + width > win->client_width) width = win->client_width - x;
+    if (y + height > win->client_height) height = win->client_height - y;
     if (width <= 0 || height <= 0) return;
 
     for (int py = 0; py < height; py++)
@@ -154,88 +308,163 @@ void WindowDrawRect(
         for (int px = 0; px < width; px++) row[px] = color;
     }
 
-    WindowDamage(win, x, y, width, height);
+    WindowDamage(win);
 }
 
-void WindowDamage(window_t *win, int x, int y, int w, int h)
+void WindowDamage(window_t *win)
 {
     int ex;
     int ey;
     int nx;
     int ny;
+    if (!win) return;
 
-    if (w <= 0 || h <= 0) return;
+    //outer window is dirty
+    win->dirty = 1;
+    win->dx = 0;
+    win->dy = 0;
+    win->dw = win->outer_width;
+    win->dh = win->outer_height;
 
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > win->width) w = win->width - x;
-    if (y + h > win->height) h = win->height - y;
-    if (w <= 0 || h <= 0) return;
-
-    if (!win->dirty)
+    if (win->comp)
     {
-        win->dirty = 1;
-        win->dx = x;
-        win->dy = y;
-        win->dw = w;
-        win->dh = h;
-        return;
+        CompDamage(
+            win->comp,
+            win->x,
+            win->y,
+            win->outer_width,
+            win->outer_height
+        );
     }
-
+/*
     nx = win->dx < x ? win->dx : x;
     ny = win->dy < y ? win->dy : y;
     ex = win->dx + win->dw > x + w ? win->dx + win->dw : x + w;
-    ey = win->dy + win->dh > y + h ? win->dy + win->dh : y + h;
+    ey = win->dy + win->dh > y + h ? win->dy + win->dh : y + h;*/
 
-    win->dx = nx;
-    win->dy = ny;
-    win->dw = ex - nx;
-    win->dh = ey - ny;
+    /*win->dx = 0;
+    win->dy = 0;
+    win->dw = win->outer_;
+    win->dh = ey - ny;*/
 }
 
 void WindowMove(window_t *win, int x, int y)
 {
+    int oldx;
+    int oldy;
+
     if (!win) return;
+
+    oldx = win->x;
+    oldy = win->y;
 
     win->x = x;
     win->y = y;
 
     //moving only changes where the buffer is composited
     // the ui doesnt need to rerender
+    if (win->comp)
+    {
+        CompDamage(
+            win->comp,
+            oldx,
+            oldy,
+            win->outer_width,
+            win->outer_height
+        );
+
+        CompDamage(
+            win->comp,
+            win->x,
+            win->y,
+            win->outer_width,
+            win->outer_height
+        );
+    }
 }
 
-void WindowResize(window_t *win, int width, int height)
+void WindowResize(window_t *win, int client_width, int client_height)
 {
+    uint32_t *newdeco;
+    uint32_t *newclient;
+    size_t deco_bytes;
+    size_t client_bytes;
+    int outer_width;
+    int outer_height;
+    int cpyw;
+    int cpyh;
+
     if (!win) return;
-    if (width <= 0 || height <= 0) return;
+    if (client_width <= 0 || client_height <= 0) return;
 
-    uint32_t *newbuf = malloc((size_t)width * height * 4);
-    if (!newbuf) return;
+    WindowReadInsets(win);
 
-    int cpyw = width < win->width ? width : win->width;
-    int cpyh = height < win->height ? height : win->height;
+    if (
+        !WindowCalcOuter(
+            win,
+            client_width,
+            client_height,
+            &outer_width,
+            &outer_height
+        )
+    ) return;
 
-    for (int y = 0; y < cpyh; y++)
+    if (!BufferBytes(outer_width, outer_height, &deco_bytes)) return;
+    if (!BufferBytes(client_width, client_height, &client_bytes)) return;
+
+    newdeco = malloc(deco_bytes);
+    newclient = malloc(client_bytes);
+    if (!newdeco) return;
+    if (!newclient)
     {
-        memcpy(
-            newbuf + (size_t)y * width,
-            win->buffer + (size_t)y * win->stride,
-            (size_t)cpyw * 4
+        free(newdeco);
+        return;
+    }
+
+    memset(newdeco, 0, deco_bytes);
+    memset(newclient, 0, client_bytes);
+
+    cpyw = client_width < win->client_width ? client_width : win->client_width;
+    cpyh = client_height < win->client_height ? client_height : win->client_height;
+
+    if (win->buffer)
+    {
+        for (int y = 0; y < cpyh; y++)
+        {
+            memcpy(
+                newclient + (size_t)y * client_width,
+                win->buffer + (size_t)y * win->stride,
+                (size_t)cpyw * 4
+            );
+        }
+    }
+
+    //the old outer window needs a redraw too
+    if (win->comp)
+    {
+        CompDamage(
+            win->comp,
+            win->x,
+            win->y,
+            win->outer_width,
+            win->outer_height
         );
     }
 
+    free(win->deco);
     free(win->buffer);
 
-    win->buffer = newbuf;
-    win->stride = width;
-    win->width = width;
-    win->height = height;
+    win->deco = newdeco;
+    win->deco_stride = outer_width;
+    win->buffer = newclient;
+    win->stride = client_width;
 
-    memset(
-        newbuf + (size_t)cpyh * width,
-        0,
-        (size_t)(width * height - cpyh * width) * 4
-    );
+    win->outer_width = outer_width;
+    win->outer_height = outer_height;
+    win->client_width = client_width;
+    win->client_height = client_height;
+    win->client_x = win->inset_left;
+    win->client_y = win->inset_top;
 
     //Window Context needs the new size now
     WindowRender(win);
@@ -248,11 +477,7 @@ void WindowShow(window_t *win)
     if (!win) return;
 
     win->visible = 1;
-    win->dirty = 1;
-    win->dx = 0;
-    win->dy = 0;
-    win->dw = win->width;
-    win->dh = win->height;
+    WindowDamage(win);
 }
 
 //the ui lib needs to get a event when a window is hidden so its content
@@ -260,5 +485,7 @@ void WindowShow(window_t *win)
 void WindowHide(window_t *win)
 {
     if (!win) return;
+
+    WindowDamage(win);
     win->visible = 0;
 }

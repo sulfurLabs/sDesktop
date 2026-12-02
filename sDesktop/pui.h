@@ -13,4 +13,5 @@
 #include "window/window.h"
 
 void PyritUILoad(const char *path);
+void PyritUIDesktopSync(compositor_t *comp);
 void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h);

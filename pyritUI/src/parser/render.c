@@ -22,7 +22,7 @@ typedef struct
     pui_Target *t;
 
     const char *context;
-    const pui_Args *args;
+    //const pui_Args *args;
 
     //the damage region on screen
     int sx;
@@ -533,7 +533,6 @@ static void RenderNode(
         if (
             pui_ResolveLabel(
                 n->label,
-                l->args,
                 l->context,
                 text,
                 sizeof(text)
@@ -560,7 +559,6 @@ void pui_RenderTree(
     const pui_Node *root,
     pui_Target *t,
     const char *context,
-    const pui_Args *args,
     int sx,
     int sy,
     int sw,
@@ -572,14 +570,13 @@ void pui_RenderTree(
 
     if (!root || !t || !t->fp) return;
     if (t->w <= 0 || t->h <= 0) return;
-    if (args && !pui_ArgsValid(args)) return;
+    //if (args && !pui_ArgsValid(args)) return;
 
     stride = t->stride;
     if (stride < t->w) return;
 
     l.t = t;
     l.context = context;
-    l.args = args;
     l.stride = stride;
     l.sx = sx;
     l.sy = sy;

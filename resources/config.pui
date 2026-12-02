@@ -8,6 +8,8 @@ Define TaskbarBackground argb(255, 80, 80, 80)
 Define TaskbarHeight 5%
 Define TaskbarButtonHeight 100%
 Define WindowTitleHeight 20px
+Define WindowBorder 3px
+Define WindowContentTop 23px // WindowTitleHeight + WindowBorder
 Define WindowTitleColor argb(255, 90, 90, 90)
 Define WindowContentColor argb(255, 30, 230, 40)
 
