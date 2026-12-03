@@ -16,6 +16,16 @@
 
 #define WM_TITLE_HEIGHT 20
 
+//resizes
+#define WM_RESIZE_NONE   0
+
+#define WM_RESIZE_LEFT   1
+#define WM_RESIZE_RIGHT  2
+#define WM_RESIZE_TOP    4
+#define WM_RESIZE_BOTTOM 8
+
+#define WM_RESIZE_BORDER 6
+
 typedef struct
 {
     window_t *windows[WINDOW_MAX];
@@ -28,6 +38,17 @@ typedef struct
     int drag_win;
     int drag_offx;
     int drag_offy;
+
+    //(corner/edge) resizing
+    int resizing;
+    int resize_win;
+    int resize_dir;
+    int resize_mouse_x;
+    int resize_mouse_y;
+    int resize_win_x;
+    int resize_win_y;
+    int resize_outer_width;
+    int resize_outer_height;
 } wm_t;
 
 int WMInit(wm_t *wm, compositor_t *comp);
@@ -47,5 +68,6 @@ void WMBlitWindow(wm_t *wm, window_t *win);
 void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my);
 
 window_t *WMWindowAt(wm_t *wm, int x, int y);
+int WMResizeAt(wm_t *wm, int x, int y);
 
 #endif

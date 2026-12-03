@@ -52,11 +52,11 @@ typedef struct
 
     compositor_t *comp;
 
-    int dirty;
+    /*int dirty;
     int dx;
     int dy;
     int dw;
-    int dh;
+    int dh;*/
 } window_t;
 
 window_t *WindowCreate(int x, int y, int client_width, int client_height);
@@ -75,8 +75,9 @@ void WindowDrawRect(
 
 void WindowDamage(window_t *win);
 void WindowMove(window_t *win, int x, int y);
-void WindowResize(window_t *win, int client_width, int client_height);
 void WindowShow(window_t *win);
 void WindowHide(window_t *win);
+
+int WindowResize(window_t *win, int client_width, int client_height);
 
 #endif

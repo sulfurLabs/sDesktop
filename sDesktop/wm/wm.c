@@ -7,6 +7,7 @@
 // FILE: wm.c
 //
 
+#include <limits.h>
 #include <string.h>
 
 #include <pui.h>
@@ -309,6 +310,232 @@ window_t *WMWindowAt(wm_t *wm, int x, int y)
     return NULL;
 }
 
+static int WMResizeDirection(window_t *win, int x, int y)
+{
+    int left;
+    int right;
+    int top;
+    int bottom;
+    int dir = WM_RESIZE_NONE;
+
+    if (!win) return WM_RESIZE_NONE;
+
+    if (x < win->x || x >= win->x + win->outer_width) return WM_RESIZE_NONE;
+    if (y < win->y || y >= win->y + win->outer_height) return WM_RESIZE_NONE;
+
+    left = x < win->x + WM_RESIZE_BORDER;
+    right = x >= win->x + win->outer_width - WM_RESIZE_BORDER;
+    top = y < win->y + WM_RESIZE_BORDER;
+    bottom = y >= win->y + win->outer_height - WM_RESIZE_BORDER;
+
+    //keeps the nearest ones
+    // cuz small windows overlap
+    if (left && right)
+    {
+        if (x < win->x + win->outer_width / 2) right = 0;
+        else left = 0;
+    }
+    if (top && bottom)
+    {
+        if (y < win->y + win->outer_height / 2) bottom = 0;
+        else top = 0;
+    }
+
+    //corners > single edge
+    if (left && top) dir = WM_RESIZE_LEFT | WM_RESIZE_TOP;
+    else if (right && top) dir = WM_RESIZE_RIGHT | WM_RESIZE_TOP;
+    else if (left && bottom) dir = WM_RESIZE_LEFT | WM_RESIZE_BOTTOM;
+    else if (right && bottom) dir = WM_RESIZE_RIGHT | WM_RESIZE_BOTTOM;
+    else if (left) dir = WM_RESIZE_LEFT;
+    else if (right) dir = WM_RESIZE_RIGHT;
+    else if (top) dir = WM_RESIZE_TOP;
+    else if (bottom) dir = WM_RESIZE_BOTTOM;
+
+    return dir;
+}
+
+int WMResizeAt(wm_t *wm, int x, int y)
+{
+    window_t *win;
+
+    if (!wm) return WM_RESIZE_NONE;
+    if (wm->resizing) return wm->resize_dir; //keeps active resize cursor
+    if (wm->dragging) return WM_RESIZE_NONE;
+
+    win = WMWindowAt(wm, x, y);
+    if (!win) return WM_RESIZE_NONE;
+
+    return WMResizeDirection(win, x, y);
+}
+
+static void WMBringToFront(wm_t *wm, window_t *win)
+{
+    for (int i = 0; i < wm->count; i++)
+    {
+        if (wm->windows[i] == win)
+        {
+            for (int j = i; j < wm->count - 1; j++)
+            {
+                wm->windows[j] = wm->windows[j + 1];
+            }
+
+            wm->windows[wm->count - 1] = win;
+
+            return;
+        }
+    }
+}
+
+static int WMResizeToInt(long long value, int *out)
+{
+    if (value < INT_MIN || value > INT_MAX) return 0;
+
+    *out = (int)value;
+
+    return 1;
+}
+
+static int WMResizeWindow(wm_t *wm, int mx, int my)
+{
+    window_t *win;
+    long long dx;
+    long long dy;
+    long long x;
+    long long y;
+    long long w;
+    long long h;
+    long long min_w;
+    long long min_h;
+    long long cw;
+    long long ch;
+    int new_x;
+    int new_y;
+    int client_width;
+    int client_height;
+    int old_x;
+    int old_y;
+    int old_outer_width;
+    int old_outer_height;
+
+    if (!wm || !wm->resizing) return 0;
+    if (wm->resize_win < 0 || wm->resize_win >= wm->count) return 0;
+
+    win = wm->windows[wm->resize_win];
+    if (!win) return 0;
+
+    dx = (long long)mx - wm->resize_mouse_x;
+    dy = (long long)my - wm->resize_mouse_y;
+
+    x = wm->resize_win_x;
+    y = wm->resize_win_y;
+    w = wm->resize_outer_width;
+    h = wm->resize_outer_height;
+
+    if (wm->resize_dir & WM_RESIZE_LEFT)
+    {
+        x += dx;
+        w -= dx;
+    }
+    if (wm->resize_dir & WM_RESIZE_RIGHT)
+    {
+       w += dx;
+    }
+    if (wm->resize_dir & WM_RESIZE_TOP)
+    {
+        y += dy;
+        h -= dy;
+    }
+    if (wm->resize_dir & WM_RESIZE_BOTTOM)
+    {
+        h += dy;
+    }
+
+    //at least one client pixel has to stay inside the decoration
+    min_w = 1 + (long long)win->inset_left + win->inset_right;
+    min_h = 1 + (long long)win->inset_top + win->inset_bottom;
+
+    if (w < min_w)
+    {
+        if (wm->resize_dir & WM_RESIZE_LEFT)
+        {
+            x =
+                (long long)wm->resize_win_x +
+                wm->resize_outer_width -
+                min_w
+            ;
+        }
+
+        w = min_w;
+    }
+
+    if (h < min_h)
+    {
+        if (wm->resize_dir & WM_RESIZE_TOP)
+        {
+            y =
+                (long long)wm->resize_win_y +
+                wm->resize_outer_height -
+                min_h
+            ;
+        }
+
+        h = min_h;
+    }
+
+    if (!WMResizeToInt(x, &new_x)) return 0;
+    if (!WMResizeToInt(y, &new_y)) return 0;
+
+    cw = w - win->inset_left - win->inset_right;
+    ch = h - win->inset_top - win->inset_bottom;
+
+    if (cw < 1 || ch < 1) return 0;
+    if (!WMResizeToInt(cw, &client_width)) return 0;
+    if (!WMResizeToInt(ch, &client_height)) return 0;
+
+    if (
+        new_x == win->x &&
+        new_y == win->y &&
+        client_width == win->client_width &&
+        client_height == win->client_height
+    ) return 1;
+
+    old_x = win->x;
+    old_y = win->y;
+    old_outer_width = win->outer_width;
+    old_outer_height = win->outer_height;
+
+    if (!WindowResize(win, client_width, client_height)) return 0;
+
+    //left/top outer window
+    // other edge stays
+    if (new_x != win->x || new_y != win->y)
+    {
+        win->x = new_x;
+        win->y = new_y;
+
+        if (win->comp)
+        {
+            CompDamage(
+                win->comp,
+                old_x,
+                old_y,
+                old_outer_width,
+                old_outer_height
+            );
+
+            CompDamage(
+                win->comp,
+                win->x,
+                win->y,
+                win->outer_width,
+                win->outer_height
+            );
+        }
+    }
+
+    return 1;
+}
+
 void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
 {
     if (!wm || !ev) return;
@@ -320,50 +547,68 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
             window_t *win = WMWindowAt(wm, mx, my);
             if (win)
             {
+                int dir;
+
                 //now bring clicked window to front
-                for (int i = 0; i < wm->count; i++)
+                WMBringToFront(wm, win);
+                WindowDamage(win);
+
+                dir = WMResizeDirection(win, mx, my);
+
+                wm->dragging = 0;
+                wm->drag_win = -1;
+                wm->resizing = 0;
+                wm->resize_win = -1;
+                wm->resize_dir = WM_RESIZE_NONE;
+
+                if (dir != WM_RESIZE_NONE)
                 {
-                    if (wm->windows[i] == win)
-                    {
-                        //removes it from its current spot
-                        for (int j = i; j < wm->count - 1; j++)
-                        {
-                            wm->windows[j] = wm->windows[j + 1];
-                        }
-
-                        wm->windows[wm->count - 1] = win;
-
-                        break;
-                    }
+                    wm->resizing = 1;
+                    wm->resize_win = wm->count - 1;
+                    wm->resize_dir = dir;
+                    wm->resize_mouse_x = mx;
+                    wm->resize_mouse_y = my;
+                    wm->resize_win_x = win->x;
+                    wm->resize_win_y = win->y;
+                    wm->resize_outer_width = win->outer_width;
+                    wm->resize_outer_height = win->outer_height;
                 }
-
-                wm->dragging = 1;
-                wm->drag_offx = mx - win->x;
-                wm->drag_offy = my - win->y;
-
-                wm->drag_win = wm->count - 1;
+                else
+                {
+                    wm->dragging = 1;
+                    wm->drag_offx = mx - win->x;
+                    wm->drag_offy = my - win->y;
+                    wm->drag_win = wm->count - 1;
+                }
             }
         }
         else //left button up
         {
             wm->dragging = 0;
             wm->drag_win = -1;
+            wm->resizing = 0;
+            wm->resize_win = -1;
+            wm->resize_dir = WM_RESIZE_NONE;
         }
     }
-    else if (ev->type == EV_MOUSE_MOVE && wm->dragging)
+    else if (ev->type == EV_MOUSE_MOVE)
     {
-        if (wm->drag_win >= 0 && wm->drag_win < wm->count)
+        if (wm->resizing)
         {
-            window_t *win = wm->windows[wm->drag_win];
-            if (!win) return;
+            WMResizeWindow(wm, mx, my);
+        }
+        else if (wm->dragging)
+        {
+            if (wm->drag_win >= 0 && wm->drag_win < wm->count)
+            {
+                window_t *win = wm->windows[wm->drag_win];
+                if (!win) return;
 
-            int nx = mx - wm->drag_offx;
-            int ny = my - wm->drag_offy;
+                int nx = mx - wm->drag_offx;
+                int ny = my - wm->drag_offy;
 
-            WindowMove(win, nx, ny);
-
-            //if (wm->comp) CompDamage(wm->comp, oldx, oldy, win->width, win->height);
-            //if (wm->comp) CompDamage(wm->comp, win->x, win->y, win->width, win->height);
+                WindowMove(win, nx, ny);
+            }
         }
     }
 }

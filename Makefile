@@ -108,4 +108,8 @@ clean:
 	rm -f build/*.o build/display/*.o build/input/*.o build/window/*.o build/wm/*.o build/sDesktop.elf
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
 
-.PHONY: all clean install run
+installtheme:
+	@chmod +x tools/installtheme.sh
+	./tools/installtheme.sh
+
+.PHONY: all clean install run installtheme
