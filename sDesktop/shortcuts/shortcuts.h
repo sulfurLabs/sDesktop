@@ -15,6 +15,8 @@
 
 //refresh.c
 void ShortcutRefresh(wm_t *wm);
+//winfresh.c
+void ShortcutWindowRefresh(wm_t *wm);
 
 //this file
 void ShortcutsHandleEvent(wm_t *wm, const event_t *ev);

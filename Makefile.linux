@@ -35,7 +35,8 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/window/window.o     \
         $(BUILD)/wm/wm.o             \
         $(BUILD)/shortcuts.o         \
-        $(BUILD)/shortcuts/refresh.o
+        $(BUILD)/shortcuts/refresh.o \
+        $(BUILD)/shortcuts/winfresh.o
 
 BIN := $(BUILD)/sDesktop-linux
 

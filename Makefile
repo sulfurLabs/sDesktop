@@ -36,7 +36,8 @@ OBJS := build/main.o \
         build/window/window.o \
         build/wm/wm.o \
         build/shortcuts.o \
-        build/shortcuts/refresh.o
+        build/shortcuts/refresh.o \
+        build/shortcuts/winfresh.o
 
 PUI_PARSER := pyritUI
 PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
@@ -101,6 +102,7 @@ build/window/window.o:            sDesktop/window/window.c        ; $(CC) $(CFLA
 build/wm/wm.o:                    sDesktop/wm/wm.c                ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/shortcuts.o:                sDesktop/shortcuts.c            ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/shortcuts/refresh.o:        sDesktop/shortcuts/refresh.c    ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
+build/shortcuts/winfresh.o:       sDesktop/shortcuts/winfresh.c   ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 
 $(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
 	$(MAKE) -C $(PUI_PARSER)

@@ -19,8 +19,8 @@ typedef struct
 //the shortcut table:
 static const shortcut_t ShortcutTable[] =
 {
-    //$mod + Shift + R
-    { SHORTCUT_MOD_SHIFT, KEY_R, ShortcutRefresh },
+    { SHORTCUT_MOD_SHIFT,  KEY_R,  ShortcutRefresh       },  //$mod + Shift + R
+    { SHORTCUT_MOD_SHIFT,  KEY_W,  ShortcutWindowRefresh },  //$mod + Shift + W
 };
 
 #define SHORTCUT_COUNT ((int)(sizeof(ShortcutTable) / sizeof(ShortcutTable[0])))

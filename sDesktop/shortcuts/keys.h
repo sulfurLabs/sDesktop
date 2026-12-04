@@ -19,6 +19,7 @@
     #define KEY_LEFTSHIFT   42
     #define KEY_RIGHTSHIFT  54
     #define KEY_R           19
+    #define KEY_W           17
 #elif __sulfur__ && !defined(__linux__)
     //sulfur input key codes
     #define KEY_LEFTMETA    ""
@@ -26,6 +27,7 @@
     #define KEY_LEFTSHIFT   ""
     #define KEY_RIGHTSHIFT  ""
     #define KEY_R           ""
+    #define KEY_W           ""
 #endif
 
 //modifier flags
