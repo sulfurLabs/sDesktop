@@ -338,39 +338,10 @@ void DrawMouse(compositor_t *comp, const cursor_t *c)
 {
     //picks the texture + size for the current cursor type
     const unsigned int *tex;
-    int w;
-    int h;
+    int w = CUR_NORMAL_W;
+    int h = CUR_NORMAL_H;
 
-    if (c->type == CUR_HRESIZE)
-    {
-        tex = HresizeCursor;
-        w = CUR_RESIZE_W;
-        h = CUR_RESIZE_H;
-    }
-    else if (c->type == CUR_VRESIZE)
-    {
-        tex = VresizeCursor;
-        w = CUR_RESIZE_W;
-        h = CUR_RESIZE_H;
-    }
-    else if (c->type == CUR_TLBRRESIZE)
-    {
-        tex = TLBRresizeCursor;
-        w = CUR_RESIZE_W;
-        h = CUR_RESIZE_H;
-    }
-    else if (c->type == CUR_TRBLRESIZE)
-    {
-        tex = TRBLresizeCursor;
-        w = CUR_RESIZE_W;
-        h = CUR_RESIZE_H;
-    }
-    else
-    {
-        tex = NormalCursor;
-        w = CUR_NORMAL_W;
-        h = CUR_NORMAL_H;
-    }
+    tex = CursorGetTexture(c, &w, &h);
 
     //draw the texture pixel per pixel
     //0x00000000 is transparent so we skip it
@@ -381,25 +352,6 @@ void DrawMouse(compositor_t *comp, const cursor_t *c)
             unsigned int color = tex[py * w + px];
             if (color != 0x00000000u) putPixel(comp, c->x + px, c->y + py, color);
         }
-    }
-}
-
-void MouseSetCursor(cursor_t *c, int type)
-{
-    c->type = type;
-
-    //set the size so the damage rects match the texture
-    if (
-        type == CUR_HRESIZE    || type == CUR_VRESIZE ||
-        type == CUR_TLBRRESIZE || type == CUR_TRBLRESIZE)
-    {
-        c->w = CUR_RESIZE_W;
-        c->h = CUR_RESIZE_H;
-    }
-    else
-    {
-        c->w = CUR_NORMAL_W;
-        c->h = CUR_NORMAL_H;
     }
 }
 

@@ -45,12 +45,13 @@ static wm_rect_t WMRectIntersect(wm_rect_t a, wm_rect_t b)
     return r;
 }
 
-int WMInit(wm_t *wm, compositor_t *comp)
+int WMInit(wm_t *wm, compositor_t *comp, cursor_t *cursor)
 {
     if (!wm || !comp) return 0;
 
     memset(wm, 0, sizeof(*wm));
     wm->comp = comp;
+    wm->cursor = cursor;
     wm->count = 0;
 
     Log(":: wm: wm started");
@@ -368,6 +369,68 @@ int WMResizeAt(wm_t *wm, int x, int y)
     return WMResizeDirection(win, x, y);
 }
 
+static int WMCursorForResize(int dir)
+{
+    if (
+        dir == (WM_RESIZE_LEFT | WM_RESIZE_TOP) ||
+        dir == (WM_RESIZE_RIGHT | WM_RESIZE_BOTTOM)
+    ) return CUR_TLBRRESIZE;
+
+    if (
+        dir == (WM_RESIZE_RIGHT | WM_RESIZE_TOP)  ||
+        dir == (WM_RESIZE_LEFT | WM_RESIZE_BOTTOM)
+    ) return CUR_TRBLRESIZE;
+
+    if (
+        dir == WM_RESIZE_LEFT ||
+        dir == WM_RESIZE_RIGHT
+    ) return CUR_HRESIZE;
+
+    if (
+        dir == WM_RESIZE_TOP ||
+        dir == WM_RESIZE_BOTTOM
+    ) return CUR_VRESIZE;
+
+    return CUR_NORMAL;
+}
+
+static void WMUpdateCursor(wm_t *wm, int mx, int my)
+{
+    int dir;
+    int type;
+
+    if (!wm || !wm->cursor) return;
+
+    dir = WMResizeAt(wm, mx, my);
+    type = WMCursorForResize(dir);
+
+    if (wm->cursor->type == type) return;
+
+    if (wm->comp)
+    {
+        CompDamage(
+            wm->comp,
+            wm->cursor->x,
+            wm->cursor->y,
+            wm->cursor->w,
+            wm->cursor->h
+        );
+    }
+
+    MouseSetCursor(wm->cursor, type);
+
+    if (wm->comp)
+    {
+        CompDamage(
+            wm->comp,
+            wm->cursor->x,
+            wm->cursor->y,
+            wm->cursor->w,
+            wm->cursor->h
+        );
+    }
+}
+
 static void WMBringToFront(wm_t *wm, window_t *win)
 {
     for (int i = 0; i < wm->count; i++)
@@ -590,6 +653,8 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
             wm->resize_win = -1;
             wm->resize_dir = WM_RESIZE_NONE;
         }
+
+        WMUpdateCursor(wm, mx, my);
     }
     else if (ev->type == EV_MOUSE_MOVE)
     {
@@ -602,13 +667,16 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
             if (wm->drag_win >= 0 && wm->drag_win < wm->count)
             {
                 window_t *win = wm->windows[wm->drag_win];
-                if (!win) return;
+                if (win)
+                {
+                    int nx = mx - wm->drag_offx;
+                    int ny = my - wm->drag_offy;
 
-                int nx = mx - wm->drag_offx;
-                int ny = my - wm->drag_offy;
-
-                WindowMove(win, nx, ny);
+                    WindowMove(win, nx, ny);
+                }
             }
         }
+
+        WMUpdateCursor(wm, mx, my);
     }
 }

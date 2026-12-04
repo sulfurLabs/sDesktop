@@ -30,6 +30,7 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/display/comp.o      \
         $(BUILD)/display/fb_linux.o  \
         $(BUILD)/input/mouse.o       \
+        $(BUILD)/input/cursor.o      \
         $(BUILD)/input/keyboard.o    \
         $(BUILD)/window/window.o     \
         $(BUILD)/wm/wm.o

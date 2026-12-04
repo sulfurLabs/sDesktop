@@ -70,7 +70,7 @@ int main(void)
     }
 
     wm_t wm;
-    if (!WMInit(&wm, &comp))
+    if (!WMInit(&wm, &comp, &cursor))
     {
         Log("could not start wm, continuing without it");
     }

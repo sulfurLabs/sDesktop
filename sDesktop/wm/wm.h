@@ -13,6 +13,7 @@
 #include "../window/window.h"
 #include "../display/comp.h"
 #include "../input/event.h"
+#include "../input/mouse.h"
 
 #define WM_TITLE_HEIGHT 20
 
@@ -32,6 +33,7 @@ typedef struct
     int count;
 
     compositor_t *comp;
+    cursor_t *cursor;
 
     //window drag/movement
     int dragging;
@@ -51,7 +53,7 @@ typedef struct
     int resize_outer_height;
 } wm_t;
 
-int WMInit(wm_t *wm, compositor_t *comp);
+int WMInit(wm_t *wm, compositor_t *comp, cursor_t *cursor);
 void WMUnInit(wm_t *wm);
 
 window_t *WMCreateWindow(
