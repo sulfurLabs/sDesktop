@@ -24,24 +24,28 @@ SetContext(Window)
         Style(
             layout(row),
             width(fill),
-            height(WindowTitleHeight), // font is 12px, so it leaves us 6px space for 3px up and 3px down
+            height(WindowTitleHeight), // font is 14px, so it leaves us 4px space for 2px up and 2px down
             bg(WindowTitleColor),
-            padding(3px, 1px, 3px, 5px)
+            padding(0px, 3px, 0px, 3px)
         )
     ) {
         // the Context is Window (SetContext) which stores informations
         // about the Window like the title or height, width or z-order,
         // we need the title for window decoration tho so we use Bind()
         Container(
-            ID("window.decorations.title")
+            ID("window.decorations.title"),
             Style(
+                align(left, center),
                 width(fill),
-                height(fill)
+                height(fill),
+                padding(0, 2px, 0, 0)
             )
         ){
             Label(
                 GetArg(Window.title),
                 Style(
+                    align(left, center),
+                    padding(0, 0, 0, 2px),
                     bg(argb(255, 100, 100, 100)),
                     fg(argb(255, 240, 240, 240))
                 )
@@ -49,7 +53,7 @@ SetContext(Window)
         }
 
         Container(
-            ID("window.decorations.buttons")
+            ID("window.decorations.buttonbar"),
             Style(
                 //buttons are 10px, we need 3 buttons so 30px,
                 // space on both sides 2px, so we have 12px + 30px = 42px
@@ -58,7 +62,9 @@ SetContext(Window)
             )
         ){
             Container(
+                ID("window.decorations.buttons"),
                 Style(
+                    align(right, center),
                     width(fill),
                     height(fill),
                     layout(row)
@@ -73,6 +79,7 @@ SetContext(Window)
                     Label(
                         "C",
                         Style(
+                            align(center),
                             bg(argb(255, 100, 100, 100)),
                             fg(argb(255, 240, 240, 240))
                         )
@@ -88,6 +95,7 @@ SetContext(Window)
                     Label(
                         "M",
                         Style(
+                            align(center),
                             bg(argb(255, 100, 100, 100)),
                             fg(argb(255, 240, 240, 240))
                         )
@@ -104,6 +112,7 @@ SetContext(Window)
                     Label(
                         "F",
                         Style(
+                            align(center),
                             bg(argb(255, 100, 100, 100)),
                             fg(argb(255, 240, 240, 240))
                         )

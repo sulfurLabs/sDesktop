@@ -79,6 +79,8 @@ pui_Node *pui_NodeCreate(const char *type)
     n->w.value = 0;
     n->h.unit = PUI_SIZE_FILL;
     n->h.value = 0;
+    n->alignH = PUI_ALIGN_START;
+    n->alignV = PUI_ALIGN_START;
 
     //kids stay in document order
     if (p->kids)
@@ -151,6 +153,8 @@ void pui_NodeUse(pui_Node *n)
     n->wFill = s->wFill;
     n->layout = s->layout;
     n->anchorBottom = s->anchorBottom;
+    n->alignH = s->alignH;
+    n->alignV = s->alignV;
     n->positioned = s->positioned;
     n->posX = s->posX;
     n->posY = s->posY;
@@ -174,6 +178,8 @@ void pui_NodeUse(pui_Node *n)
     s->wFill = 0;
     s->layout = PUI_LAYOUT_COLUMN;
     s->anchorBottom = 0;
+    s->alignH = PUI_ALIGN_START;
+    s->alignV = PUI_ALIGN_START;
     s->positioned = 0;
     s->posX.mode = PUI_POS_START;
     s->posX.value = 0;

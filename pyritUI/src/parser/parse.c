@@ -1146,6 +1146,8 @@ int pui_LoadFile(const char *path)
     state.wFill = 0;
     state.layout = PUI_LAYOUT_COLUMN;
     state.anchorBottom = 0;
+    state.alignH = PUI_ALIGN_START;
+    state.alignV = PUI_ALIGN_START;
     state.positioned = 0;
     state.posX.mode = PUI_POS_START;
     state.posX.value = 0;

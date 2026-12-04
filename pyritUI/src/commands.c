@@ -46,6 +46,7 @@ static const pui_Cmd commands[] =
     { "fg",       pui_Fg },
     { "font",     pui_Font },
     { "anchor",   pui_Anchor },
+    { "align",    pui_Align },
     { "position", pui_Position },
     { "layout",   pui_Layout },
     { "icon",     pui_Quiet },

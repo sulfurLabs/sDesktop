@@ -58,7 +58,10 @@ SetContext(Desktop)
             Image("/usr/share/applications/terminal.png"),
             Label(
                 "Menu",
-                font("fonts/terminus/ter-powerline-v22n.psf")
+                font("fonts/terminus/ter-powerline-v22n.psf"),
+                Style(
+                    align(center)
+                )
             ),
             Execute(DefaultTerminal)
         }

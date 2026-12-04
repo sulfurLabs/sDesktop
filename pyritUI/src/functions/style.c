@@ -230,6 +230,86 @@ int pui_Anchor(const char *args, void *user)
     return 1;
 }
 
+//align(left/center/right) or align(horizontal, vertical)
+// a single center means center on both axes
+int pui_Align(const char *args, void *user)
+{
+    (void)user;
+
+    pui_ParseState *s = pui_State();
+    const char *p = args;
+    char raw[PUI_ARGS_MAX];
+    char token[PUI_ARGS_MAX];
+    int alignH = PUI_ALIGN_START;
+    int alignV = PUI_ALIGN_START;
+    int count = 0;
+
+    if (!args) return 0;
+
+    for (;;)
+    {
+        int r = PosNext(&p, raw, sizeof(raw));
+
+        if (r == 0) break;
+        if (r < 0) return 0;
+        if (++count > 2) return 0;
+        if (!pui_ExpandArg(raw, token, sizeof(token))) return 0;
+
+        //first horizontal then vertical
+        if (count == 1)
+        {
+            if (!strcmp(token, "left"))
+            {
+                alignH = PUI_ALIGN_START;
+            }
+            else if (!strcmp(token, "center"))
+            {
+                alignH = PUI_ALIGN_CENTER;
+            }
+            else if (!strcmp(token, "right"))
+            {
+                alignH = PUI_ALIGN_END;
+            }
+            else
+            {
+                return 0;
+            }
+        }
+        else
+        {
+            if (!strcmp(token, "top"))
+            {
+                alignV = PUI_ALIGN_START;
+            }
+            else if (!strcmp(token, "center"))
+            {
+                alignV = PUI_ALIGN_CENTER;
+            }
+            else if (!strcmp(token, "bottom"))
+            {
+                alignV = PUI_ALIGN_END;
+            }
+            else
+            {
+                return 0;
+            }
+        }
+    }
+
+    if (count == 0) return 0;
+
+    //align(center) is both axes
+    if (count == 1 && alignH == PUI_ALIGN_CENTER)
+    {
+        alignV = PUI_ALIGN_CENTER;
+    }
+
+    s->alignH = alignH;
+    s->alignV = alignV;
+
+    return 1;
+}
+
 //the positions have
 //   top
 //   bottom

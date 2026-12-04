@@ -16,6 +16,7 @@
 #include "value.h"
 #include "../text/font.h"
 #include "../text/render.h"
+#include "../text/utf8.h"
 
 typedef struct
 {
@@ -133,6 +134,17 @@ static int PosOffset(const pui_Pos *p, int area, int size)
     return ClampInt(off); //to fit in an int
 }
 
+static int AlignOffset(int mode, int area, long long size)
+{
+    long long off;
+
+    if (mode == PUI_ALIGN_CENTER) off = ((long long)area - size) / 2;
+    else if (mode == PUI_ALIGN_END) off = (long long)area - size;
+    else off = 0;
+
+    return ClampInt(off);
+}
+
 static pui_Rect VisibleClip(const pui_Render *l, pui_Rect clip, pui_Rect box)
 {
     const pui_Target *t = l->t;
@@ -229,21 +241,70 @@ static unsigned int ResolveFgColor(const pui_Render *l)
     return 0xFF000000u;
 }
 
+static int TextLineWidth(const char *text, int glyphWidth)
+{
+    const char *p = text;
+    long long cols = 0;
+
+    if (!text || glyphWidth <= 0) return 0;
+
+    while (*p)
+    {
+        uint32_t cp = 0;
+        size_t step = pui_Utf8Decode(p, NULL, &cp);
+
+        if (!step) break;
+
+        p += step;
+
+        if (cp == '\n' || cp == '\r') break;
+
+        cols += cp == '\t' ? 4 : 1;
+    }
+
+    if (cols > INT_MAX / glyphWidth) return INT_MAX;
+
+    return (int)cols * glyphWidth;
+}
+
 static void DrawTextNode(
     pui_Render *l,
     pui_Rect inner,
     pui_Rect childClip,
     const char *text,
-    int wrap
+    int wrap,
+    int alignH,
+    int alignV
 ){
-    pui_Rect vis = VisibleClip(l, childClip, inner);
+    pui_Rect vis;
     const psf_font_t *font;
     unsigned int color;
-
-    if (vis.w <= 0 || vis.h <= 0) return;
+    int gw;
+    int gh;
+    int textWidth;
 
     font = pui_FontGet(l->font);
     if (!font) return;
+
+    //aligned inside their box
+    if (!wrap)
+    {
+        gw = psf_width(font);
+        gh = psf_height(font);
+
+        textWidth = TextLineWidth(text, gw);
+
+        inner.x = ClampInt(
+            (long long)inner.x + AlignOffset(alignH, inner.w, textWidth)
+        );
+        inner.y = ClampInt(
+            (long long)inner.y + AlignOffset(alignV, inner.h, gh)
+        );
+    }
+
+    vis = VisibleClip(l, childClip, inner);
+
+    if (vis.w <= 0 || vis.h <= 0) return;
 
     color = ResolveFgColor(l);
 
@@ -279,11 +340,14 @@ static void RenderChildren(
     const pui_Node *first,
     int layout,
     pui_Rect area,
-    pui_Rect clip
+    pui_Rect clip,
+    int alignH,
+    int alignV
 ){
     const pui_Node *n;
     long long fixed;
     long long remaining;
+    long long occupied;
     long long cursor;
     int fills;
     int base;
@@ -333,7 +397,18 @@ static void RenderChildren(
     extra = fills ? (int)(remaining % fills) : 0;
     fillIndex = 0;
 
-    cursor = layout == PUI_LAYOUT_ROW ? area.x : area.y;
+    //the group takes its fixed size plus the fill share
+    occupied = fixed;
+    if (fills) occupied += (long long)base * fills + extra;
+
+    if (layout == PUI_LAYOUT_ROW)
+    {
+        cursor = (long long)area.x + AlignOffset(alignH, area.w, occupied);
+    }
+    else
+    {
+        cursor = (long long)area.y + AlignOffset(alignV, area.h, occupied);
+    }
 
     for (n = first; n; n = n->next)
     {
@@ -415,12 +490,16 @@ static void RenderChildren(
         else if (layout == PUI_LAYOUT_ROW)
         {
             rect.x = ClampInt(cursor);
-            rect.y = area.y;
+            rect.y = ClampInt(
+                (long long)area.y + AlignOffset(alignV, area.h, rect.h)
+            );
             cursor += rect.w;
         }
         else
         {
-            rect.x = area.x;
+            rect.x = ClampInt(
+                (long long)area.x + AlignOffset(alignH, area.w, rect.w)
+            );
             rect.y = ClampInt(cursor);
             cursor += rect.h;
         }
@@ -543,12 +622,22 @@ static void RenderNode(
                 inner,
                 childClip,
                 text,
-                strcmp(n->type, "Text") == 0
+                strcmp(n->type, "Text") == 0,
+                n->alignH,
+                n->alignV
             );
         }
     }
 
-    RenderChildren(l, n->kids, n->layout, inner, childClip);
+    RenderChildren(
+        l,
+        n->kids,
+        n->layout,
+        inner,
+        childClip,
+        n->alignH,
+        n->alignV
+    );
 
     l->font = prevFont;
     l->hasFg = prevHasFg;
@@ -590,5 +679,13 @@ void pui_RenderTree(
     area.w = t->w;
     area.h = t->h;
 
-    RenderChildren(&l, root->kids, root->layout, area, area);
+    RenderChildren(
+        &l,
+        root->kids,
+        root->layout,
+        area,
+        area,
+        root->alignH,
+        root->alignV
+    );
 }

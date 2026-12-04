@@ -31,6 +31,8 @@ typedef struct
     int wFill;
     int layout;
     int anchorBottom;
+    int alignH;
+    int alignV;
     int positioned;
     pui_Pos posX;
     pui_Pos posY;

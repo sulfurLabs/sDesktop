@@ -8,6 +8,8 @@
 
 set -eu
 
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
 if [ "$(id -u)" = "0" ]; then
     printf "enter a username for\n"
     printf "where to install: "
@@ -106,6 +108,14 @@ echo "=> installing \"ADmenu\"..." # or updating
 cp "$TMP_DIR/admenu" "$BIN_DIR/admenu"
 chmod +x "$BIN_DIR/admenu"
 
+echo "=> installing \"installtheme\"..."
+if [ ! -f "$SCRIPT_DIR/installtheme.sh" ]; then
+    echo ":: error: installtheme.sh wasn't found next to install.sh"
+    exit 1
+fi
+cp "$SCRIPT_DIR/installtheme.sh" "$BIN_DIR/installtheme"
+chmod 755 "$BIN_DIR/installtheme"
+
 echo "=> updating \"inittab\"..."
 
 if [ -f "$INITTAB" ]; then
@@ -130,6 +140,7 @@ echo "   user:      $INSTALL_USER"
 echo "   binary:    $BIN_DIR/sDesktop-linux"
 echo "   resources: $CONFIG_DIR/"
 echo "   menu:      $BIN_DIR/admenu"
+echo "   theme:     $BIN_DIR/installtheme"
 echo "   backup:    $INITTAB.bak"
 echo ""
 echo " > you can reboot, \"ADmenu\" should automatically start"

@@ -39,6 +39,11 @@ typedef struct
     int percent;
 } pui_Pos;
 
+//align() start is left/top
+#define PUI_ALIGN_START  0
+#define PUI_ALIGN_CENTER 1
+#define PUI_ALIGN_END    2
+
 //one element of the ui tree
 typedef struct pui_Node
 {
@@ -56,6 +61,8 @@ typedef struct pui_Node
     int wFill;
     int layout;
     int anchorBottom;
+    int alignH;
+    int alignV;
 
     int positioned;
     pui_Pos posX;
