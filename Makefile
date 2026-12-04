@@ -34,7 +34,9 @@ OBJS := build/main.o \
         build/input/cursor.o \
         build/input/keyboard.o \
         build/window/window.o \
-        build/wm/wm.o
+        build/wm/wm.o \
+        build/shortcuts.o \
+        build/shortcuts/refresh.o
 
 PUI_PARSER := pyritUI
 PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
@@ -64,6 +66,7 @@ dirs:
 	mkdir -p build/input
 	mkdir -p build/window
 	mkdir -p build/wm
+	mkdir -p build/shortcuts
 
 run:
 	@echo "running OS..."
@@ -96,6 +99,8 @@ build/input/cursor.o:             sDesktop/input/cursor.c         ; $(CC) $(CFLA
 build/input/keyboard.o:           sDesktop/input/keyboard.c       ; $(CC) $(CFLAGS) -c $< -o $@
 build/window/window.o:            sDesktop/window/window.c        ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/wm/wm.o:                    sDesktop/wm/wm.c                ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
+build/shortcuts.o:                sDesktop/shortcuts.c            ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
+build/shortcuts/refresh.o:        sDesktop/shortcuts/refresh.c    ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 
 $(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
 	$(MAKE) -C $(PUI_PARSER)
@@ -107,7 +112,14 @@ $(LIBC)/build/crt0.o $(LIBC)/build/libc.a:
 	$(MAKE) -C $(LIBC)
 
 clean:
-	rm -f build/*.o build/display/*.o build/input/*.o build/window/*.o build/wm/*.o build/sDesktop.elf
+	rm -f \
+	    build/*.o \
+		build/display/*.o \
+		build/input/*.o \
+		build/window/*.o \
+		build/wm/*.o \
+		build/shortcuts/*.o \
+		build/sDesktop.elf
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
 
 installthemeloc:

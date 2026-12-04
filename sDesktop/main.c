@@ -20,6 +20,7 @@
 #include "cfg.h"
 #include "wm/wm.h"
 #include "window/window.h"
+#include "shortcuts/shortcuts.h"
 
 #ifdef __sulfur
     #include <sys/fb.h>
@@ -206,6 +207,8 @@ int main(void)
                 CloseKeyboard();
                 haveKeyboard = 0;
                 noKbdTick = 0;
+                //dont leave a held mod stuck after a disconnect
+                ShortcutsReset();
                 Log("keyboard is gone, scanning again");
             }
 
@@ -242,6 +245,8 @@ int main(void)
 
                     //we quit with esc in linux
                     if (ev.code == 1 && ev.value) quit = 1;
+
+                    ShortcutsHandleEvent(&wm, &ev);
                 }
             }
 

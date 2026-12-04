@@ -33,7 +33,9 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/input/cursor.o      \
         $(BUILD)/input/keyboard.o    \
         $(BUILD)/window/window.o     \
-        $(BUILD)/wm/wm.o
+        $(BUILD)/wm/wm.o             \
+        $(BUILD)/shortcuts.o         \
+        $(BUILD)/shortcuts/refresh.o
 
 BIN := $(BUILD)/sDesktop-linux
 
