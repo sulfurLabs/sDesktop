@@ -10,7 +10,7 @@
 #pragma once
 
 //the important $mod key
-#define SHORTCUT_MOD KEY_LEFTSHIFT
+#define SHORTCUT_MOD KEY_LEFTMETA
 
 #ifndef defined(__linux__) && !defined(__sulfur__)
     //linux input key codes

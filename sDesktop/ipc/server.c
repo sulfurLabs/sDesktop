@@ -1,0 +1,160 @@
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Copyright (c) 2026 sulfurLabs
+//
+// PROJECT: sDesktop
+// FILE: server.c
+//
+
+#include <stdio.h>
+#include <string.h>
+
+#include <libs5/s5_0.1.h>
+#include <libs5/win.h>
+
+#include "server.h"
+#include "ipc.h"
+#include "../window/window.h"
+
+static int DesktopTitleOk(const char *title)
+{
+    for (int i = 0; i < IPC_TITLE_MAX; i++)
+    {
+        if (title[i] == '\0') return 1;
+    }
+
+    return 0;
+}
+
+static int DesktopWindowValid(const ipc_create_window_t *req)
+{
+    if (!req) return 0;
+    if (!DesktopTitleOk(req->title)) return 0;
+    if (req->x < -IPC_COORD_MAX || req->x > IPC_COORD_MAX) return 0;
+    if (req->y < -IPC_COORD_MAX || req->y > IPC_COORD_MAX) return 0;
+    if (req->width <= 0 || req->width > IPC_WINDOW_MAX) return 0;
+    if (req->height <= 0 || req->height > IPC_WINDOW_MAX) return 0;
+    if (req->style != WIN) return 0;
+
+    return 1;
+}
+
+static int DesktopIpcReply(
+    const ipc_msg_t *req,
+    int type,
+    const void *data,
+    int size
+){
+    ipc_msg_t reply;
+
+    if (!req) return 0;
+    if (size < 0 || size > IPC_MAX_PAYLOAD) return 0;
+
+    memset(&reply, 0, sizeof(reply));
+    reply.type = type;
+    reply.size = size;
+    reply.id = req->id; //sends the original id back so the client can match
+    snprintf(reply.to, sizeof(reply.to), "%s", req->from);
+
+    if (data && size) memcpy(reply.payload, data, size);
+
+    return IpcSend(&reply);
+}
+
+int DesktopIpcInit(void)
+{
+    return IpcInit(NULL, IPC_DESKTOP_NAME);
+}
+
+//literally just alias
+void DesktopIpcUnInit(void)
+{
+    IpcUnInit();
+}
+
+void DesktopIpcProcess(wm_t *wm)
+{
+    ipc_msg_t msg;
+    ipc_abi_req_t abi_req;
+    ipc_abi_reply_t abi_reply;
+    ipc_create_window_t win_req;
+    ipc_create_window_reply_t win_reply;
+    window_t *created = NULL;
+
+    if (IpcRecv(&msg) <= 0) return;
+
+    if (msg.type == IPC_MSG_PING)
+    {
+        DesktopIpcReply(&msg, IPC_MSG_PONG, NULL, 0);
+        return;
+    }
+
+    if (msg.type == IPC_MSG_ABI)
+    {
+        memset(&abi_reply, 0, sizeof(abi_reply));
+        abi_reply.version = S5_ABI_VERSION;
+
+        if (msg.size == sizeof(abi_req))
+        {
+            memcpy(&abi_req, msg.payload, sizeof(abi_req));
+            abi_reply.ok = abi_req.version == S5_ABI_VERSION;
+        }
+
+        DesktopIpcReply(
+            &msg,
+            IPC_MSG_ABI_REPLY,
+            &abi_reply,
+            sizeof(abi_reply)
+        );
+
+        return;
+    }
+
+    if (msg.type == IPC_MSG_CREATE_WINDOW)
+    {
+        memset(&win_reply, 0, sizeof(win_reply));
+        win_reply.id = -1;
+
+        if (msg.size == sizeof(win_req) && wm)
+        {
+            memcpy(&win_req, msg.payload, sizeof(win_req));
+
+            if (DesktopWindowValid(&win_req))
+            {
+                created = WMCreateWindow(
+                    wm,
+                    win_req.x,
+                    win_req.y,
+                    win_req.width,
+                    win_req.height
+                );
+
+                if (created)
+                {
+                    if (WindowSetTitle(created, win_req.title))
+                    {
+                        win_reply.ok = 1;
+                        win_reply.id = created->id;
+                    }
+                    else
+                    {
+                        //dont keep a window which never got its title
+                        WMDestroyWindow(wm, created);
+                        created = NULL;
+                    }
+                }
+            }
+        }
+
+        if (!DesktopIpcReply(
+            &msg,
+            IPC_MSG_CREATE_WINDOW_REPLY,
+            &win_reply,
+            sizeof(win_reply)
+        )){
+            //client never got the id so the window is useless
+            if (created) WMDestroyWindow(wm, created);
+        }
+    }
+}

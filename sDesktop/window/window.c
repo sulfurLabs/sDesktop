@@ -303,11 +303,11 @@ window_t *WindowCreate(int x, int y, int client_width, int client_height)
     return win;
 }
 
-void WindowSetTitle(window_t *win, const char *title)
+int WindowSetTitle(window_t *win, const char *title)
 {
     char old[WINDOW_TITLE_MAX];
 
-    if (!win) return;
+    if (!win) return 0;
 
     snprintf(old, sizeof(old), "%s", win->title);
     snprintf(win->title, sizeof(win->title), "%s", title ? title : "");
@@ -317,7 +317,11 @@ void WindowSetTitle(window_t *win, const char *title)
     {
         //keeps the old title if smth fails
         snprintf(win->title, sizeof(win->title), "%s", old);
+
+        return 0;
     }
+
+    return 1;
 }
 
 void WindowDestroy(window_t *win)

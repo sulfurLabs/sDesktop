@@ -42,6 +42,12 @@ void fbPutPixel(fb_backend_t *fb, int x, int y, uint32_t color);
 void fbFlush(fb_backend_t *fb, int x, int y, int w, int h);
 int fbPoll(fb_backend_t *fb);
 
+#if defined(__linux__) && !defined(__sulfur__)
+    //fbcon draws its text over our desktop which is bad
+    void fbConsoleDisable(void);
+    void fbConsoleEnable(void);
+#endif
+
 //vram is uncached so our bytewise memcpy crawls there
 // there is sse in sulfur but uhh i had problems and this is just simpler for now
 static inline void fbCopyToVram(void *dstV, const void *srcV, size_t bytes)

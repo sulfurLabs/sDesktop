@@ -9,6 +9,8 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 #include <pui.h>
 #include "pui.h"
@@ -21,6 +23,7 @@
 #include "wm/wm.h"
 #include "window/window.h"
 #include "shortcuts/shortcuts.h"
+#include "ipc/server.h"
 
 #ifdef __sulfur
     #include <sys/fb.h>
@@ -33,6 +36,10 @@ int main(void)
     //sleep(2); // i want to see output text
 
     compositor_t comp;
+    wm_t wm;
+    cursor_t cursor;
+    int haveMouse = 0;
+    int haveKeyboard = 0;
 
     if (CompInit(&comp) == 0)
     {
@@ -49,9 +56,6 @@ int main(void)
 
     //init mouse, cuz desktop without mouse?? eh
     // keyboard too, same thing
-    cursor_t cursor;
-    int haveMouse = 0;
-    int haveKeyboard = 0;
 
     for (int i = 0; i < 30 && (!haveMouse || !haveKeyboard); i++)
     {
@@ -70,7 +74,6 @@ int main(void)
         Log("could not open keyboard, continuing without it");
     }
 
-    wm_t wm;
     if (!WMInit(&wm, &comp, &cursor))
     {
         Log("could not start wm, continuing without it");
@@ -115,6 +118,12 @@ int main(void)
     int noKbdTick = 0;
     int quit = 0;
 
+    //fbcon would draw its text over the desktop
+    // (the refresh shortcut turns it on again for a short time tho)
+    #if defined(__linux__) && !defined(__sulfur__)
+        fbConsoleDisable();
+    #endif
+
     DesktopDraw: {
         //full screen draw at begin
         // just a solid blue background
@@ -152,6 +161,12 @@ int main(void)
     #if defined(__sulfur__) || defined(PUIDEBUGOUT) && PUIDEBUGOUT == 1
         ioctl(comp.fb.fd, FB_IOCTL_VT_ENABLE, 0);
     #endif
+
+    //late enough so that the desktop is ready to answer
+    if (!DesktopIpcInit())
+    {
+        Log("error: couldnt start IPC \n   continues without it, desktop has no use tho");
+    }
 
     DesktopLoop: {
         #ifdef EVENT_DEBUG
@@ -250,6 +265,9 @@ int main(void)
                 }
             }
 
+            //the pickup shouldnt block the desktop normaly
+            DesktopIpcProcess(&wm);
+
             if (CompIsDirty(&comp))
             {
                 int x, y, w, h;
@@ -274,6 +292,7 @@ int main(void)
         }
     }
 
+    DesktopIpcUnInit();
     CompUnInit(&comp);
     return 0;
 }

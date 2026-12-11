@@ -1,0 +1,48 @@
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Copyright (c) 2026 sulfurLabs
+#
+# PROJECT: sDesktop
+# FILE: Makefile.linux
+#
+
+CC := gcc
+
+DESKTOP := ../..
+LIBDESKTOP     := $(DESKTOP)/libdesktop
+LIBDESKTOP_LIB := $(LIBDESKTOP)/build-linux/libdesktop.a
+
+CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ \
+          -I$(LIBDESKTOP)/include                     \
+          -I$(DESKTOP)/sDesktop
+
+LDFLAGS := -static
+
+BUILD := build-linux
+OUT   := $(BUILD)/ipctest
+
+all: $(OUT)
+
+$(OUT): $(BUILD)/main.o $(LIBDESKTOP_LIB)
+	@mkdir -p $(dir $@)
+	$(CC) $(LDFLAGS) $(BUILD)/main.o $(LIBDESKTOP_LIB) -o $@
+	@echo "ipctest built for linux: $@"
+
+$(BUILD)/main.o: main.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(LIBDESKTOP_LIB): $(LIBDESKTOP)/src/libdesktop.c $(LIBDESKTOP)/Makefile.linux \
+                   $(LIBDESKTOP)/include/libs5/s5_0.1.h                      \
+                   $(LIBDESKTOP)/include/libs5/win.h                         \
+                   $(DESKTOP)/sDesktop/ipc/ipc.c                             \
+                   $(DESKTOP)/sDesktop/ipc/layer.c                           \
+                   $(DESKTOP)/sDesktop/ipc/fileshare.c                       \
+                   $(DESKTOP)/sDesktop/ipc/ipc.h
+	$(MAKE) -C $(LIBDESKTOP) -f Makefile.linux
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean

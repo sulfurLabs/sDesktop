@@ -12,9 +12,22 @@
 
 void ShortcutRefresh(wm_t *wm)
 {
+    #if defined(__linux__) && !defined(__sulfur__)
+        //the pui reload prints stuff
+        // which should be displayed for debug
+        fbConsoleEnable();
+    #endif
+
     PyritUILoad(NULL);
 
-    if (!wm) return;
+    if (!wm)
+    {
+        #if defined(__linux__) && !defined(__sulfur__)
+            fbConsoleDisable();
+        #endif
+
+        return;
+    }
 
     PyritUIDesktopSync(wm->comp);
 
@@ -40,4 +53,9 @@ void ShortcutRefresh(wm_t *wm)
             CompHeight(wm->comp)
         );
     }
+
+    #if defined(__linux__) && !defined(__sulfur__)
+        //and back to a clean desktop
+        fbConsoleDisable();
+    #endif
 }

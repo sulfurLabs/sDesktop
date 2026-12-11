@@ -61,7 +61,6 @@ typedef struct
 
 window_t *WindowCreate(int x, int y, int client_width, int client_height);
 void WindowDestroy(window_t *win);
-void WindowSetTitle(window_t *win, const char *title);
 
 void WindowPutPixel(window_t *win, int x, int y, uint32_t color);
 void WindowDrawRect(
@@ -79,5 +78,6 @@ void WindowShow(window_t *win);
 void WindowHide(window_t *win);
 
 int WindowResize(window_t *win, int client_width, int client_height);
+int WindowSetTitle(window_t *win, const char *title);
 
 #endif

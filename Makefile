@@ -19,7 +19,7 @@ OS_LIBS     ?= $(OS_PATH)user/libs/
 CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector         \
           -fno-PIE -fno-pic -m64 -march=x86-64                               \
           -mno-mmx -mno-red-zone -Wall -Wextra -std=gnu11 -D__sulfur__ -O2   \
-          -I$(LIBC)/include
+          -I$(LIBC)/include -Ilibdesktop/include
 
 LDFLAGS := -nostdlib -static -no-pie -T user.ld
 
@@ -37,7 +37,11 @@ OBJS := build/main.o \
         build/wm/wm.o \
         build/shortcuts.o \
         build/shortcuts/refresh.o \
-        build/shortcuts/winfresh.o
+        build/shortcuts/winfresh.o \
+        build/ipc/ipc.o \
+        build/ipc/layer.o \
+        build/ipc/fileshare.o \
+        build/ipc/server.o
 
 PUI_PARSER := pyritUI
 PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
@@ -47,7 +51,7 @@ PSF_DIR := libpsf
 PSF_LIB := $(PSF_DIR)/build/psf.a
 PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
 
-all: clean $(LIBC)/build/crt0.o dirs build/sDesktop.elf run
+all: clean $(LIBC)/build/crt0.o dirs build/sDesktop.elf ipc run
 
 fetchDeps:
 	mkdir -p third_party
@@ -68,6 +72,7 @@ dirs:
 	mkdir -p build/window
 	mkdir -p build/wm
 	mkdir -p build/shortcuts
+	mkdir -p build/ipc
 
 run:
 	@echo "running OS..."
@@ -103,6 +108,10 @@ build/wm/wm.o:                    sDesktop/wm/wm.c                ; $(CC) $(CFLA
 build/shortcuts.o:                sDesktop/shortcuts.c            ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/shortcuts/refresh.o:        sDesktop/shortcuts/refresh.c    ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/shortcuts/winfresh.o:       sDesktop/shortcuts/winfresh.c   ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
+build/ipc/ipc.o:                  sDesktop/ipc/ipc.c              ; $(CC) $(CFLAGS) -c $< -o $@
+build/ipc/layer.o:                sDesktop/ipc/layer.c            ; $(CC) $(CFLAGS) -c $< -o $@
+build/ipc/fileshare.o:            sDesktop/ipc/fileshare.c        ; $(CC) $(CFLAGS) -c $< -o $@
+build/ipc/server.o:               sDesktop/ipc/server.c           ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 
 $(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
 	$(MAKE) -C $(PUI_PARSER)
@@ -121,11 +130,20 @@ clean:
 		build/window/*.o \
 		build/wm/*.o \
 		build/shortcuts/*.o \
+		build/ipc/*.o \
 		build/sDesktop.elf
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
+	@if [ -f libdesktop/Makefile ]; then $(MAKE) -C libdesktop clean; fi
+	@if [ -f tools/ipc/Makefile ]; then $(MAKE) -C tools/ipc clean; fi
+
+libdesktop:
+	$(MAKE) -C libdesktop
+
+ipc: libdesktop
+	$(MAKE) -C tools/ipc
 
 installthemeloc:
 	@chmod +x tools/installthemeloc.sh
 	./tools/installthemeloc.sh
 
-.PHONY: all clean install run installthemeloc
+.PHONY: all clean install run libdesktop ipc installthemeloc

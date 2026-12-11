@@ -18,6 +18,29 @@
 #include "../log.h"
 #include "fb.h"
 
+#if defined(__linux__) && !defined(__sulfur__)
+    #include <linux/kd.h>
+
+    static int consoleFd = -1;
+
+    //other tty's should be still accessable
+    static int fbConsoleFd(void)
+    {
+        if (consoleFd < 0) consoleFd = open("/dev/tty0", O_RDWR);
+
+        return consoleFd;
+    }
+
+    static void fbConsoleMode(int mode)
+    {
+        int fd = fbConsoleFd();
+
+        if (fd < 0) return;
+
+        ioctl(fd, KDSETMODE, mode);
+    }
+#endif
+
 int fbInit(fb_backend_t *fb)
 {
     struct fb_var_screeninfo vinfo;
@@ -96,6 +119,17 @@ int fbInit(fb_backend_t *fb)
 
 void fbUnInit(fb_backend_t *fb)
 {
+    #if defined(__linux__) && !defined(__sulfur__)
+        //i nearly forgot, but it shouldnt let the console
+        // in graphics mode after quiting
+        if (consoleFd >= 0)
+        {
+            fbConsoleMode(KD_TEXT);
+            close(consoleFd);
+            consoleFd = -1;
+        }
+    #endif
+
     if (fb->back)
     {
         free(fb->back);
@@ -112,6 +146,20 @@ void fbUnInit(fb_backend_t *fb)
         fb->pixels = NULL;
     }
 }
+
+#if defined(__linux__) && !defined(__sulfur__)
+    void fbConsoleDisable(void)
+    {
+        //stops fbcon for graphics
+        fbConsoleMode(KD_GRAPHICS);
+    }
+
+    void fbConsoleEnable(void)
+    {
+        //turns it back on for debug
+        fbConsoleMode(KD_TEXT);
+    }
+#endif
 
 void fbPutPixel(fb_backend_t *fb, int x, int y, uint32_t color)
 {
