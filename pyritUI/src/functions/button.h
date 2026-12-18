@@ -10,6 +10,8 @@
 #ifndef BUTTON_H
 #define BUTTON_H 1
 
-int pui_Button(const char *args, void *user);
+struct pui_Call;
+
+int pui_Button(struct pui_Call *call);
 
 #endif

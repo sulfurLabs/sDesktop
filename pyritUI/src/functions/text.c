@@ -9,10 +9,9 @@
 
 #include "text.h"
 #include "label.h"
+#include "../commands.h"
 
-int pui_Text(const char *args, void *user)
+int pui_Text(pui_Call *call)
 {
-    (void)user;
-
-    return pui_TextNode("Text", args);
+    return pui_TextNode("Text", call);
 }

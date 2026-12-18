@@ -11,89 +11,65 @@
 #include <string.h>
 
 #include "misc.h"
-#include "../parser/parse.h"
-#include "../parser/lexer.h"
+#include "../commands.h"
+#include "../parser/ast.h"
+#include "../parser/context.h"
 #include "../parser/value.h"
 
 //Define name value
 // Define(name, value) also works
-int pui_Define(const char *args, void *user)
+// a block after the name becomes an array define
+int pui_Define(pui_Call *call)
 {
-    (void)user;
-
-    if (!args) return 0;
-
+    const pui_Ast *nameArg;
     char name[PUI_NAME_MAX];
-    char value[PUI_ARGS_MAX];
+    pui_Ast **exprs = NULL;
+    int exprCount = 0;
+    int start = 1;
 
-    const char *start = args;
-    const char *limit = args + strlen(args);
-    const char *tail = limit;
-    const char *split;
-    const char *vstart;
-    const char *vend;
+    if (!call || !call->ast) return 0;
+    if (call->ast->argCount < 1) return 0;
 
-    while (start < limit && (*start == ' ' || *start == '\t')) start++;
-    while (tail > start && pui_IsSpace((unsigned char)tail[-1])) tail--;
+    //the name is raw dont resolve!
+    nameArg = call->ast->args[0];
 
-    if (tail - start >= 2 && start[0] == '(' && tail[-1] == ')')
+    if (nameArg->kind != PUI_AST_ATOM && nameArg->kind != PUI_AST_STRING)
     {
-        start++;
-        tail--;
-
-        while (start < tail && (*start == ' ' || *start == '\t')) start++;
-        while (tail > start && pui_IsSpace((unsigned char)tail[-1])) tail--;
-
-        limit = tail;
+        return 0;
     }
 
-    split = start;
+    if (!nameArg->text || strlen(nameArg->text) >= sizeof(name)) return 0;
 
-    while (
-        split < limit &&
-        *split != ' ' &&
-        *split != '\t' &&
-        *split != ','
-    ) split++;
+    snprintf(name, sizeof(name), "%s", nameArg->text);
 
-    if (split == limit) return 0;
-    if ((int)(split - start) >= PUI_NAME_MAX) return 0;
+    if (!pui_IsNameText(name)) return 0;
 
-    //the name has to look like one
-    for (const char *c = start; c < split; c++)
+    //a single name arg with a block is a block define
+    if (call->ast->blockCount > 0)
     {
-        if (!pui_IsNameChar((unsigned char)*c))
-        {
-            printf("pui: Define '%s' has a broken name\n", args);
+        if (!pui_DefineSet(
+            name,
+            NULL,
+            0,
+            call->ast->block,
+            call->ast->blockCount
+        )) {
+            printf("pui: Define '%s' couldnt store the block\n", name);
 
             return 0;
         }
+
+        return 1;
     }
 
-    memcpy(name, start, (size_t)(split - start));
-    name[split - start] = '\0';
+    if (call->ast->argCount <= start) return 0;
 
-    vstart = split;
+    exprCount = call->ast->argCount - start;
+    exprs = &call->ast->args[start];
 
-    while (
-        vstart < limit &&
-        (*vstart == ' ' || *vstart == '\t' || *vstart == ',')
-    ) vstart++;
-
-    vend = limit;
-
-    while (vend > vstart && pui_IsSpace((unsigned char)vend[-1])) vend--;
-
-    int vlen = (int)(vend - vstart);
-
-    if (vlen >= (int)sizeof(value)) return 0;
-
-    memcpy(value, vstart, (size_t)vlen);
-    value[vlen] = '\0';
-
-    if (!pui_DefineSet(name, value))
+    if (!pui_DefineSet(name, exprs, exprCount, NULL, 0))
     {
-        printf("pui: Define '%s' couldnt store '%s'\n", name, value);
+        printf("pui: Define '%s' couldnt store the value\n", name);
 
         return 0;
     }
@@ -102,98 +78,104 @@ int pui_Define(const char *args, void *user)
 }
 
 //GetArg reads argument/value
-int pui_Bind(const char *args, void *user)
+int pui_Bind(pui_Call *call)
 {
-    (void)user;
+    char text[PUI_ARGS_MAX];
 
-    pui_Context *c;
-    const char *val;
+    if (!call || !call->argCount) return 0;
 
-    if (!args) return 0;
-
-    c = pui_State()->context;
-    val = pui_Lookup(c ? c->name : NULL, args);
-
-    if (!val)
+    if (!pui_ValueText(&call->args[0], text, sizeof(text)))
     {
-        printf("pui: GetArg(%s) not registered/defined\n", args);
+        printf("pui: GetArg() has no value\n");
 
         return 0;
     }
-
-    printf("pui: [debug] GetArg(%s) > '%s'\n", args, val);
 
     return 1;
 }
 
 // SetArg writes
 // GetArg reads
-int pui_SetArg(const char *args, void *user)
+int pui_SetArg(pui_Call *call)
 {
-    (void)user;
-
-    if (!args) return 0;
-
-    pui_Context *c = pui_State()->context;
-    const char *split = strchr(args, ',');
-    const char *start;
-    const char *end;
-    const char *local;
+    pui_Context *c;
+    const pui_Ast *nameArg;
     char name[PUI_NAME_MAX];
-    char expanded[PUI_ARGS_MAX];
-    size_t len;
+    char value[PUI_ARGS_MAX];
+    const char *local;
     size_t contextLen;
 
-    if (!c || !split) return 0;
+    if (!call || !call->ast) return 0;
+    if (call->ast->argCount < 2) return 0;
+    if (!call->args || call->argCount < 2) return 0;
+    if (!call->context) return 0;
 
-    start = args;
-    end = split;
-    while (*start == ' ' || *start == '\t') start++;
-    while (end > start && pui_IsSpace((unsigned char)end[-1])) end--;
+    //the property name is raw
+    // dont resolve cuz it would read the old name
+    nameArg = call->ast->args[0];
 
-    len = (size_t)(end - start);
-    if (!len || len >= sizeof(name)) return 0;
+    if (nameArg->kind != PUI_AST_ATOM && nameArg->kind != PUI_AST_STRING)
+    {
+        return 0;
+    }
 
-    memcpy(name, start, len);
-    name[len] = '\0';
+    if (!nameArg->text || strlen(nameArg->text) >= sizeof(name)) return 0;
+
+    snprintf(name, sizeof(name), "%s", nameArg->text);
+
+    if (!pui_ValueText(&call->args[1], value, sizeof(value))) return 0;
+
+    c = call->context;
 
     //the property needs to belong to the current context
     contextLen = strlen(c->name);
-    if (len <= contextLen) return 0;
+    if (strlen(name) <= contextLen) return 0;
     if (strncmp(name, c->name, contextLen) != 0) return 0;
     if (name[contextLen] != '.') return 0;
 
     local = name + contextLen + 1;
 
-    const char *value = split + 1;
-    while (*value == ' ' || *value == '\t') value++;
-
-    if (!pui_ExpandArg(value, expanded, sizeof(expanded))) return 0;
-
-    if (pui_ValueIsArray(expanded))
-    {
-        pui_Array array;
-
-        if (!pui_ValueArray(expanded, &array)) return 0;
-    }
-
-    return pui_ContextPropertySetDefault(c, local, expanded);
+    return pui_ContextPropertySetDefault(c, local, value);
 }
 
-int pui_OnHover(const char *args, void *user)
+//only remembers the block but runs later
+static int Retain(pui_Call *call, int hover)
 {
-    (void)user;
+    pui_Node *node;
 
-    char buf[PUI_ARGS_MAX];
+    if (!call || !call->exec) return 0;
 
-    return pui_DispatchArgs(args, buf, sizeof(buf));
+    node = call->exec->parent;
+
+    if (!node || !strcmp(node->type, "Context")) return 0;
+
+    if (hover) node->onHover = (pui_Ast *)call->ast;
+    else node->onClick = (pui_Ast *)call->ast;
+
+    return 1;
+}
+
+int pui_OnHover(pui_Call *call)
+{
+    return Retain(call, 1);
+}
+
+int pui_OnClick(pui_Call *call)
+{
+    return Retain(call, 0);
+}
+
+int pui_Noop(pui_Call *call)
+{
+    (void)call;
+
+    return 1;
 }
 
 //for not finished functions
-int pui_Quiet(const char *args, void *user)
+int pui_Quiet(pui_Call *call)
 {
-    (void)args;
-    (void)user;
+    (void)call;
 
     return 1;
 }

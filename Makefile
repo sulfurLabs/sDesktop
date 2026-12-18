@@ -131,7 +131,8 @@ clean:
 		build/wm/*.o \
 		build/shortcuts/*.o \
 		build/ipc/*.o \
-		build/sDesktop.elf
+		build/sDesktop.elf \
+		build/sDesktop.cpio
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
 	@if [ -f libdesktop/Makefile ]; then $(MAKE) -C libdesktop clean; fi
 	@if [ -f tools/ipc/Makefile ]; then $(MAKE) -C tools/ipc clean; fi

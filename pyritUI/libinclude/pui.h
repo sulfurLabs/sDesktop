@@ -16,7 +16,7 @@
 #define PUI_ARGS_MAX 1024
 #endif
 
-typedef int (*pui_Function)(const char *args, void *user);
+//typedef int (*pui_Function)(const char *args, void *user);
 
 typedef struct
 {
@@ -28,6 +28,29 @@ typedef struct
     // set it to the target size for a full redraw
     int dx, dy, dw, dh;
 } pui_Target;
+
+//input comes from the app
+#define PUI_INPUT_POINTER_MOVE 1
+#define PUI_INPUT_POINTER_BUTTON 2
+
+#define PUI_INPUT_BUTTON_LEFT 1
+
+typedef struct
+{
+    int type;
+    int x;
+    int y;
+    int button;
+    int pressed;
+} pui_InputEvent;
+
+typedef struct
+{
+    void (*OnClick)(const char *id, void *user);
+    void (*OnHover)(const char *id, int entered, void *user);
+
+    void *user;
+} pui_Input;
 /*
 //per-render args
 typedef struct
@@ -45,11 +68,6 @@ struct pyrit
 {
     int (*Init)(void);
 
-    void (*Unregister)(const char *name);
-    int (*RegisterFunction)(const char *name, pui_Function fn, void *user);
-    int (*RunFunction)(const char *name, const char *args);
-    int (*ExpandArg)(const char *arg, char *out, int max);
-
     int (*SetProperty)(
         const char *context,
         const char *name,
@@ -63,8 +81,6 @@ struct pyrit
     );
     int (*RemoveProperty)(const char *context, const char *name);
 
-    //default handler
-    int (*SetContext)(const char *args, void *user);
     int (*LoadFile)(const char *path);
 
     void (*DrawDiag)(void);
@@ -75,6 +91,9 @@ struct pyrit
         const char *name,
         pui_Target *target
     );
+
+    int (*SetInput)(const char *name, const pui_Input *input);
+    int (*HandleInput)(const char *name, const pui_InputEvent *event);
 };
 
 //pyrit. prefix

@@ -10,17 +10,19 @@
 #ifndef STYLE_H
 #define STYLE_H 1
 
-int pui_Name(const char *args, void *user);
-int pui_Width(const char *args, void *user);
-int pui_Height(const char *args, void *user);
-int pui_Layout(const char *args, void *user);
-int pui_Padding(const char *args, void *user);
-int pui_Bg(const char *args, void *user);
-int pui_Fg(const char *args, void *user);
-int pui_Font(const char *args, void *user);
-int pui_Anchor(const char *args, void *user);
-int pui_Align(const char *args, void *user);
-int pui_Position(const char *args, void *user);
-int pui_Style(const char *args, void *user);
+struct pui_Call;
+
+int pui_Name(struct pui_Call *call);
+int pui_Width(struct pui_Call *call);
+int pui_Height(struct pui_Call *call);
+int pui_Layout(struct pui_Call *call);
+int pui_Padding(struct pui_Call *call);
+int pui_Bg(struct pui_Call *call);
+int pui_Fg(struct pui_Call *call);
+int pui_Font(struct pui_Call *call);
+int pui_Anchor(struct pui_Call *call);
+int pui_Align(struct pui_Call *call);
+int pui_Position(struct pui_Call *call);
+int pui_Style(struct pui_Call *call);
 
 #endif

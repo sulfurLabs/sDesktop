@@ -25,6 +25,25 @@ static int DesktopPropInit;
 static int DesktopPropWidth;
 static int DesktopPropHeight;
 
+//temporary
+static void DesktopOnClick(const char *id, void *user)
+{
+    compositor_t *comp = (compositor_t *)user;
+    int x, y, w, h;
+
+    //tested it with a start menu but its not needed but this stays for events ig????
+
+    if (!id || strcmp(id, "Desktop.Taskbar.StartButton") != 0) return;
+
+    Log("pressed the button yay");
+
+    if (comp)
+    {
+        //StartMenuRect(comp, &x, &y, &w, &h);
+        //CompDamage(comp, x, y, w, h);
+    }
+}
+
 void PyritUIDesktopSync(compositor_t *comp)
 {
     char width[24];
@@ -52,6 +71,14 @@ void PyritUIDesktopSync(compositor_t *comp)
         pyrit.SetProperty("Desktop", "height", height) &&
         pyrit.SetProperty("Desktop", "pixels", pixels)
     ){
+        pui_Input input =
+        {
+            .OnClick = DesktopOnClick,
+            .OnHover = NULL,
+            .user = comp
+        };
+
+        pyrit.SetInput("Desktop", &input);
         DesktopPropInit = 1;
         DesktopPropWidth = w;
         DesktopPropHeight = h;

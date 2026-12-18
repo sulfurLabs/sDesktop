@@ -27,10 +27,11 @@ typedef struct
 } pui_Size;
 
 // starts on left/top and goes to right/bottom in end
-#define PUI_POS_START  0
-#define PUI_POS_END    1
-#define PUI_POS_CENTER 2
-#define PUI_POS_COORD  3
+#define PUI_POS_START      0
+#define PUI_POS_END        1
+#define PUI_POS_CENTER     2
+#define PUI_POS_COORD      3
+#define PUI_POS_END_OFFSET 4 // END_OFFSET is gap for right/bottom
 
 typedef struct
 {
@@ -44,12 +45,25 @@ typedef struct
 #define PUI_ALIGN_CENTER 1
 #define PUI_ALIGN_END    2
 
+typedef struct
+{
+    int x;
+    int y;
+    int w;
+    int h;
+} pui_Rect;
+
+struct pui_Ast;
+struct pui_ExecContext;
+struct pui_Element;
+
 //one element of the ui tree
 typedef struct pui_Node
 {
     char type[PUI_NAME_MAX]; // type == element/label/command
                              //         (Container,Button,Label,...)
-    char id[PUI_NAME_MAX];
+    char id[PUI_ID_MAX]; //the full path for explicit ids
+    int explicitId; //id comes from ID() not the cN counter
 
     struct pui_Node *parent;
     struct pui_Node *kids; //first child/kid
@@ -81,14 +95,26 @@ typedef struct pui_Node
     unsigned int fgColor;
     char *font;
 
-    char *label;
+    struct pui_Ast *label;
+    struct pui_Ast *onClick;
+    struct pui_Ast *onHover;
+
+    //filled by RenderContext
+    // input uses the same rects
+    pui_Rect rect;
+    pui_Rect clip;
 } pui_Node;
 
 
-pui_Node *pui_NodeCreate(const char *type);
+pui_Node *pui_NodeCreate(
+    struct pui_ExecContext *exec,
+    const struct pui_Element *element,
+    const char *type
+);
+
 pui_Node *pui_NodeRoot(void);
 
-void pui_NodeUse(pui_Node *n);
+//void pui_NodeUse(pui_Node *n);
 void pui_NodeFree(pui_Node *n);
 
 int pui_NodeCount(void);

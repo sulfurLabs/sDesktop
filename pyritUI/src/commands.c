@@ -7,6 +7,7 @@
 // FILE: commands.c
 //
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,142 +22,396 @@
 #include "functions/style.h"
 #include "functions/misc.h"
 
-typedef struct
+static const pui_Cmd builtins[] =
 {
-    const char *name;
-    pui_Function fn;
-} pui_Cmd;
+    { "Container", PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Container, NULL },
+    { "Button",    PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Button,    NULL },
+    { "Label",     PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Label,     NULL },
+    { "Text",      PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Text,      NULL },
+    { "Image",     PUI_CMD_ELEMENT,  PUI_BLOCK_NONE,   pui_Quiet,     NULL },
 
-//a list of all commands, like a documentation
-static const pui_Cmd commands[] =
-{
-    { "Container", pui_Container },
-    { "Button",    pui_Button },
-    { "Label",     pui_Label },
-    { "Text",      pui_Text },
-    { "Style",     pui_Style },
+    { "Style",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE,   pui_Style,     NULL },
 
     //style properties
-    { "Name",     pui_Name },
-    { "ID",       pui_Name }, //for styles
-    { "width",    pui_Width },
-    { "height",   pui_Height },
-    { "padding",  pui_Padding },
-    { "bg",       pui_Bg },
-    { "fg",       pui_Fg },
-    { "font",     pui_Font },
-    { "anchor",   pui_Anchor },
-    { "align",    pui_Align },
-    { "position", pui_Position },
-    { "layout",   pui_Layout },
-    { "icon",     pui_Quiet },
+    { "Name",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Name,     NULL },
+    { "ID",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Name,     NULL },
+    { "width",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Width,    NULL },
+    { "height",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Height,   NULL },
+    { "padding",   PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Padding,  NULL },
+    { "bg",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Bg,       NULL },
+    { "fg",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Fg,       NULL },
+    { "font",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Font,     NULL },
+    { "anchor",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Anchor,   NULL },
+    { "align",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Align,    NULL },
+    { "position",  PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Position, NULL },
+    { "layout",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Layout,   NULL },
+    { "icon",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Quiet,    NULL },
 
-    //values
-    { "Define", pui_Define },
-    { "Bind",   pui_Bind },
-    { "GetArg", pui_Bind },
-    { "SetArg", pui_SetArg },
+    //values/defines
+    { "Define",  PUI_CMD_DEFINE,  PUI_BLOCK_NONE, pui_Define, NULL },
+    { "Bind",    PUI_CMD_VALUE,   PUI_BLOCK_NONE, pui_Bind,   NULL },
+    { "GetArg",  PUI_CMD_VALUE,   PUI_BLOCK_NONE, pui_Bind,   NULL },
+    { "SetArg",  PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_SetArg, NULL },
 
-    { "SetContext", pui_SetContext },
-    { "OnHover",    pui_OnHover },
+    { "SetContext", PUI_CMD_CONTROL, PUI_BLOCK_SCOPE,  pui_SetContext, NULL },
+    { "OnHover",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnHover,    NULL },
+    { "OnClick",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnClick,    NULL },
 
-    //not finished yet
-    { "LoadImage",  pui_Quiet },
-    { "Image",      pui_Quiet },
-    { "Execute",    pui_Quiet },
-    { "tooltip",    pui_Quiet },
+    { "Import",    PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL },
+    { "Include",   PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL },
+
+    //resolved as values
+    { "Array",     PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
+    { "rgb",       PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
+    { "argb",      PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
+    { "LoadImage", PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
+    { "Execute",   PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
+    { "tooltip",   PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
 };
 
-static pui_Entry functions[PUI_FUNCTIONS_MAX];
-static int functionCount;
+static pui_Cmd registry[PUI_FUNCTIONS_MAX];
+static int registryCount;
 
 int pui_Init(void)
 {
-    for (int i = 0; i < functionCount; i++) free(functions[i].name);
+    registryCount = 0;
+    memset(registry, 0, sizeof(registry));
 
-    functionCount = 0;
-    memset(functions, 0, sizeof(functions));
-
-    for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
+    for (size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++)
     {
-        pui_RegisterFunction(commands[i].name, commands[i].fn, NULL);
+        if (registryCount >= PUI_FUNCTIONS_MAX) break;
+
+        registry[registryCount++] = builtins[i];
     }
 
     return 1;
 }
 
-pui_Entry *pui_Find(const char *name)
+pui_Cmd *pui_Find(const char *name)
 {
     if (!name) return NULL;
 
-    for (int i = 0; i < functionCount; i++)
+    for (int i = 0; i < registryCount; i++)
     {
-        if (strcmp(functions[i].name, name) == 0) return &functions[i];
+        if (strcmp(registry[i].name, name) == 0) return &registry[i];
     }
 
     return NULL;
 }
 
-static pui_Entry *pui_Fill(
+int pui_RegisterFunction(
     const char *name,
+    int type,
+    int block,
     pui_Function fn,
     void *user
 ){
-    if (!name || strlen(name) >= PUI_NAME_MAX) return NULL;
+    pui_Cmd *cmd;
 
-    pui_Entry *e = pui_Find(name);
-    if (!e)
+    if (!name || !name[0] || strlen(name) >= PUI_NAME_MAX) return 0;
+    if (!fn) return 0;
+
+    cmd = pui_Find(name);
+
+    if (!cmd)
     {
-        if (functionCount >= PUI_FUNCTIONS_MAX) return NULL;
+        if (registryCount >= PUI_FUNCTIONS_MAX) return 0;
 
-        e = &functions[functionCount];
-        e->name = strdup(name);
+        cmd = &registry[registryCount++];
+        memset(cmd, 0, sizeof(pui_Cmd));
 
-        if (!e->name) return NULL;
-
-        functionCount++;
+        snprintf(cmd->name, sizeof(cmd->name), "%s", name);
     }
 
-    if (fn) e->fn = fn;
+    cmd->type = type;
+    cmd->block = block;
+    cmd->fn = fn;
+    cmd->user = user;
 
-    e->user = user;
-
-    return e;
-}
-
-int pui_RegisterFunction(const char *name, pui_Function fn, void *user)
-{
-    if (!fn) return 0;
-    return pui_Fill(name, fn, user) ? 1 : 0;
-}
-
-int pui_RunFunction(const char *name, const char *args)
-{
-    pui_Entry *e = pui_Find(name);
-    if (!e || !e->fn) return 0;
-
-    return e->fn(args, e->user);
+    return 1;
 }
 
 void pui_Unregister(const char *name)
 {
-    pui_Entry *e = pui_Find(name);
-    if (!e) return;
+    pui_Cmd *cmd = pui_Find(name);
 
-    int index = (int)(e - functions);
+    if (!cmd) return;
 
-    free(e->name);
+    int index = (int)(cmd - registry);
 
-    functionCount--;
+    registryCount--;
 
     memmove(
-        &functions[index],
-        &functions[index + 1],
-        sizeof(pui_Entry) * (size_t)(functionCount - index)
+        &registry[index],
+        &registry[index + 1],
+        sizeof(pui_Cmd) * (size_t)(registryCount - index)
     );
-    memset(
-        &functions[functionCount],
-        0,
-        sizeof(pui_Entry)
+
+    memset(&registry[registryCount], 0, sizeof(pui_Cmd));
+}
+
+int pui_IsPropertyCall(const pui_Ast *ast)
+{
+    pui_Cmd *cmd;
+
+    if (!ast || ast->kind != PUI_AST_CALL) return 0;
+
+    cmd = pui_Find(ast->text);
+
+    return cmd && cmd->type == PUI_CMD_PROPERTY;
+}
+
+static int ResolveArgs(pui_Call *call)
+{
+    pui_Resolve resolve;
+
+    if (!call->ast || call->ast->argCount == 0) return 1;
+
+    call->args = calloc(
+        (size_t)call->ast->argCount,
+        sizeof(pui_Value)
     );
+
+    if (!call->args) return 0;
+
+    call->argCount = call->ast->argCount;
+
+    for (int i = 0; i < call->argCount; i++)
+    {
+        pui_ValueInit(&call->args[i]);
+    }
+
+    pui_ResolveInit(
+        &resolve,
+        call->context ? call->context->name : NULL
+    );
+
+    for (int i = 0; i < call->argCount; i++)
+    {
+        if (!pui_ValueResolve(
+            &resolve,
+            call->ast->args[i],
+            &call->args[i]
+        )) {
+            printf(
+                "pui: %s:%d: argument %d of '%s' is broken\n",
+                call->ast->file ? call->ast->file : "",
+                call->ast->line,
+                i + 1,
+                call->ast->text
+            );
+        }
+    }
+
+    return 1;
+}
+
+//element args have the property calls and real values
+static int PrepareElement(pui_Call *call, pui_Element *element)
+{
+    const pui_Ast *ast = call->ast;
+    int values = 0;
+    int at = 0;
+
+    if (!ast || !element) return 0;
+
+    call->element = element;
+
+    for (int i = 0; i < ast->argCount; i++)
+    {
+        if (pui_IsPropertyCall(ast->args[i]))
+        {
+            pui_Dispatch(call->exec, ast->args[i], element);
+        }
+        else
+        {
+            values++;
+        }
+    }
+
+    if (values == 0) return 1;
+
+    call->args = calloc((size_t)values, sizeof(pui_Value));
+    if (!call->args) return 0;
+
+    call->argCount = values;
+
+    for (int i = 0; i < values; i++)
+    {
+        pui_ValueInit(&call->args[i]);
+    }
+
+    pui_Resolve resolve;
+    pui_ResolveInit(
+        &resolve,
+        call->context ? call->context->name : NULL
+    );
+
+    for (int i = 0; i < ast->argCount; i++)
+    {
+        if (pui_IsPropertyCall(ast->args[i])) continue;
+
+        if (!pui_ValueResolve(&resolve, ast->args[i], &call->args[at]))
+        {
+            printf(
+                "pui: %s:%d: argument %d of '%s' is broken\n",
+                ast->file ? ast->file : "",
+                ast->line,
+                i + 1,
+                ast->text
+            );
+        }
+
+        at++;
+    }
+
+    return 1;
+}
+
+static void FreeCall(pui_Call *call)
+{
+    for (int i = 0; i < call->argCount; i++)
+    {
+        pui_ValueFree(&call->args[i]);
+    }
+
+    free(call->args);
+    call->args = NULL;
+    call->argCount = 0;
+
+    if (call->hasResult) pui_ValueFree(&call->result);
+}
+
+int pui_Dispatch(
+    pui_ExecContext *exec,
+    const pui_Ast *ast,
+    pui_Element *element
+){
+    pui_Cmd *cmd;
+    pui_Call call;
+    pui_Element local;
+    const char *oldFile;
+    int oldLine;
+    int ok;
+
+    if (!exec) return 0;
+
+    if (!ast)
+    {
+        return 0;
+    }
+
+    if (ast->kind != PUI_AST_CALL)
+    {
+        printf(
+            "pui: %s:%d: unexpected value\n",
+            ast->file ? ast->file : "",
+            ast->line
+        );
+
+        return 0;
+    }
+
+    cmd = pui_Find(ast->text);
+
+    if (!cmd)
+    {
+        printf(
+            "pui: %s:%d: not knowing '%s'\n",
+            ast->file ? ast->file : "",
+            ast->line,
+            ast->text
+        );
+
+        return 0;
+    }
+
+    memset(&call, 0, sizeof(pui_Call));
+    pui_ValueInit(&call.result);
+
+    call.exec = exec;
+    call.context = exec->context;
+    call.ast = ast;
+    call.user = cmd->user;
+
+    oldFile = exec->file;
+    oldLine = exec->line;
+
+    exec->file = ast->file;
+    exec->line = ast->line;
+
+    if (cmd->type == PUI_CMD_ELEMENT)
+    {
+        pui_ElementInit(&local);
+
+        if (!PrepareElement(&call, &local))
+        {
+            exec->file = oldFile;
+            exec->line = oldLine;
+
+            FreeCall(&call);
+
+            return 0;
+        }
+    }
+    else if (cmd->type == PUI_CMD_DEFINE)
+    {
+        //the handler needs the raw ast no resolved values
+    }
+    else
+    {
+        if (!ResolveArgs(&call))
+        {
+            exec->file = oldFile;
+            exec->line = oldLine;
+
+            FreeCall(&call);
+
+            return 0;
+        }
+
+        call.element = element;
+    }
+
+    ok = cmd->fn ? cmd->fn(&call) : 0;
+
+    if (!ok)
+    {
+        printf(
+            "pui: %s:%d: '%s' failed\n",
+            ast->file ? ast->file : "",
+            ast->line,
+            ast->text
+        );
+    }
+
+    //element blokc runs when the element exists
+    if (
+        ok &&
+        cmd->block == PUI_BLOCK_SCOPE &&
+        ast->blockCount > 0
+    ){
+        if (!(cmd->type == PUI_CMD_ELEMENT && !call.node))
+        {
+            pui_ExecContext child = *exec;
+
+            if (call.node)
+            {
+                child.parent = call.node;
+                child.last = call.node;
+            }
+
+            for (int i = 0; i < ast->blockCount; i++)
+            {
+                pui_Dispatch(&child, ast->block[i], NULL);
+            }
+        }
+    }
+
+    exec->file = oldFile;
+    exec->line = oldLine;
+
+    FreeCall(&call);
+
+    return ok;
 }

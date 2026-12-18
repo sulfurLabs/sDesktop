@@ -10,7 +10,9 @@
 #ifndef LABEL_H
 #define LABEL_H 1
 
-int pui_TextNode(const char *type, const char *args);
-int pui_Label(const char *args, void *user);
+struct pui_Call;
+
+int pui_TextNode(const char *type, struct pui_Call *call);
+int pui_Label(struct pui_Call *call);
 
 #endif

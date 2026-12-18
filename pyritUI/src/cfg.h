@@ -10,7 +10,8 @@
 #ifndef PUI_CFG_H
 #define PUI_CFG_H 1
 
-#define PUI_NAME_MAX          32 //names defines and id
+#define PUI_NAME_MAX          64 //names defines and local ids
+#define PUI_ID_MAX           128 //full id
 //#ifndef PUI_ARGS_MAX
 #define PUI_ARGS_MAX        1024 //nested calls r many args
 //#endif

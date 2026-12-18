@@ -12,19 +12,22 @@
 #include <string.h>
 
 #include "node.h"
-#include "parse.h"
+#include "exec.h"
+#include "context.h"
+#include "lexer.h"
 
 static int nodeCount;
 
-static int CheckCount(const char *what)
+static int CheckCount(const char *what, const char *file, int line)
 {
     if (nodeCount >= PUI_NODES_MAX)
     {
         printf(
-            "pui: too many nodes (%d max), dropped '%s' in %s\n",
+            "pui: %s:%d: too many nodes (%d max), dropped '%s'\n",
+            file ? file : "",
+            line,
             PUI_NODES_MAX,
-            what,
-            pui_State()->file
+            what
         );
 
         return 0;
@@ -33,33 +36,156 @@ static int CheckCount(const char *what)
     return 1;
 }
 
-pui_Node *pui_NodeCreate(const char *type)
+//generated cN dont count
+static const char *ParentPath(const pui_Node *p)
 {
-    pui_ParseState *s = pui_State();
-    pui_Node *p;
+    while (p)
+    {
+        if (p->explicitId || !strcmp(p->type, "Context")) return p->id;
+
+        p = p->parent;
+    }
+
+    return "";
+}
+
+//local ids are allowed to have dots but nothing empty
+// (should rethink that tho, ig no dots allowed?)
+static int IdOk(const char *id)
+{
+    if (!id || !id[0]) return 0;
+    if (strlen(id) >= PUI_NAME_MAX) return 0;
+
+    for (const char *p = id; *p; p++)
+    {
+        if (!pui_IsNameChar((unsigned char)*p)) return 0;
+    }
+
+    if (id[0] == '.') return 0;
+    if (id[strlen(id) - 1] == '.') return 0;
+    if (strstr(id, "..")) return 0;
+
+    return 1;
+}
+
+static int IdTaken(const pui_Node *n, const char *id)
+{
+    for (; n; n = n->next)
+    {
+        if (n->explicitId && !strcmp(n->id, id)) return 1;
+        if (IdTaken(n->kids, id)) return 1;
+    }
+
+    return 0;
+}
+
+//Desktop + TaskbarStart => Desktop.TaskbarStart
+static int FullId(const pui_Node *parent, const char *local, char *out, int max)
+{
+    const char *prefix = ParentPath(parent);
+    int n;
+
+    if (prefix[0])
+    {
+        n = snprintf(out, (size_t)max, "%s.%s", prefix, local);
+    }
+    else
+    {
+        n = snprintf(out, (size_t)max, "%s", local);
+    }
+
+    if (n < 0 || n >= max) return 0;
+
+    return 1;
+}
+
+pui_Node *pui_NodeCreate(
+    struct pui_ExecContext *exec,
+    const struct pui_Element *element,
+    const char *type
+){
+    pui_Context *context;
+    pui_Node *parent;
     pui_Node *n;
+    char full[PUI_ID_MAX];
+    const char *file;
+    int line;
+    int explicit;
 
-    if (!CheckCount(type)) return NULL;
+    if (!exec || !element || !type) return 0;
 
-    p = s->parent ? s->parent : (s->context ? s->context->root : NULL);
-    if (!p)
+    context = exec->context;
+    parent = exec->parent ? exec->parent : (context ? context->root : NULL);
+    file = exec->file;
+    line = exec->line;
+
+    if (!CheckCount(type, file, line)) return NULL;
+
+    if (!parent || !context)
     {
         printf(
-            "pui: '%s' outside of SetContext in %s\n",
-            type,
-            s->file
+            "pui: %s:%d: '%s' outside of SetContext\n",
+            file ? file : "",
+            line,
+            type
         );
 
         return NULL;
+    }
+
+    explicit = element->name[0] != '\0';
+
+    //the whole path is checked
+    // before anything touches the tree
+    if (explicit)
+    {
+        if (!IdOk(element->name))
+        {
+            printf(
+                "pui: %s:%d: ID '%s' is broken, %s dropped\n",
+                file ? file : "",
+                line,
+                element->name,
+                type
+            );
+
+            return NULL;
+        }
+        if (!FullId(parent, element->name, full, (int)sizeof(full)))
+        {
+            printf(
+                "pui: %s:%d: ID '%s.%s' too long, %s dropped\n",
+                file ? file : "",
+                line,
+                ParentPath(parent),
+                element->name,
+                type
+            );
+
+            return NULL;
+        }
+        if (IdTaken(context->root, full))
+        {
+            printf(
+                "pui: %s:%d: ID '%s' already exists, %s dropped\n",
+                file ? file : "",
+                line,
+                full,
+                type
+            );
+
+            return NULL;
+        }
     }
 
     n = malloc(sizeof(pui_Node));
     if (!n)
     {
         printf(
-            "pui: no memory for '%s' in %s\n",
-            type,
-            s->file
+            "pui: %s:%d: no memory for '%s'\n",
+            file ? file : "",
+            line,
+            type
         );
 
         return NULL;
@@ -71,32 +197,68 @@ pui_Node *pui_NodeCreate(const char *type)
         n->type,
         sizeof(n->type),
         "%s",
-        type ? type : ""
+        type
     );
 
-    n->parent = p;
-    n->w.unit = PUI_SIZE_FILL;
-    n->w.value = 0;
-    n->h.unit = PUI_SIZE_FILL;
-    n->h.value = 0;
-    n->alignH = PUI_ALIGN_START;
-    n->alignV = PUI_ALIGN_START;
+    //generated ids stay short
+    // also never join the path
+    if (explicit)
+    {
+        snprintf(n->id, sizeof(n->id), "%s", full);
+        n->explicitId = 1;
+    }
+    else
+    {
+        snprintf(
+            n->id,
+            sizeof(n->id),
+            "c%d",
+            context->nodes
+        );
+    }
+
+    //the element builder is copied into the node
+    n->parent = parent;
+    n->w = element->w;
+    n->h = element->h;
+    n->wFill = element->wFill;
+    n->layout = element->layout;
+    n->anchorBottom = element->anchorBottom;
+    n->alignH = element->alignH;
+    n->alignV = element->alignV;
+    n->positioned = element->positioned;
+    n->posX = element->posX;
+    n->posY = element->posY;
+    n->paddingTop = element->paddingTop;
+    n->paddingRight = element->paddingRight;
+    n->paddingBottom = element->paddingBottom;
+    n->paddingLeft = element->paddingLeft;
+    n->hasColor = element->hasColor;
+    n->color = element->color;
+    n->hasFg = element->hasFg;
+    n->fgColor = element->fgColor;
+
+    if (element->hasFont && element->font[0])
+    {
+        n->font = strdup(element->font);
+    }
 
     //kids stay in document order
-    if (p->kids)
+    if (parent->kids)
     {
-        pui_Node *last = p->kids;
+        pui_Node *last = parent->kids;
         while (last->next) last = last->next;
 
         last->next = n;
     }
     else
     {
-        p->kids = n;
+        parent->kids = n;
     }
 
     nodeCount++;
-    s->lastNode = n;
+    context->nodes++;
+    exec->last = n;
 
     return n;
 }
@@ -123,88 +285,6 @@ pui_Node *pui_NodeRoot(void)
     return n;
 }
 
-void pui_NodeUse(pui_Node *n)
-{
-    pui_ParseState *s = pui_State();
-
-    if (!n) return;
-
-    if (s->name[0])
-    {
-        snprintf(
-            n->id,
-            sizeof(n->id),
-            "%s",
-            s->name
-        );
-    }
-    else
-    {
-        snprintf(
-            n->id,
-            sizeof(n->id),
-            "c%d",
-            s->nodes
-        );
-    }
-
-    n->w = s->w;
-    n->h = s->h;
-    n->wFill = s->wFill;
-    n->layout = s->layout;
-    n->anchorBottom = s->anchorBottom;
-    n->alignH = s->alignH;
-    n->alignV = s->alignV;
-    n->positioned = s->positioned;
-    n->posX = s->posX;
-    n->posY = s->posY;
-    n->paddingTop = s->paddingTop;
-    n->paddingRight = s->paddingRight;
-    n->paddingBottom = s->paddingBottom;
-    n->paddingLeft = s->paddingLeft;
-    n->hasColor = s->hasColor;
-    n->color = s->color;
-    n->hasFg = s->hasFg;
-    n->fgColor = s->fgColor;
-    if (s->hasFont && s->font[0])
-    {
-        n->font = strdup(s->font);
-    }
-
-    s->w.unit = PUI_SIZE_FILL;
-    s->w.value = 0;
-    s->h.unit = PUI_SIZE_FILL;
-    s->h.value = 0;
-    s->wFill = 0;
-    s->layout = PUI_LAYOUT_COLUMN;
-    s->anchorBottom = 0;
-    s->alignH = PUI_ALIGN_START;
-    s->alignV = PUI_ALIGN_START;
-    s->positioned = 0;
-    s->posX.mode = PUI_POS_START;
-    s->posX.value = 0;
-    s->posX.percent = 0;
-    s->posY.mode = PUI_POS_START;
-    s->posY.value = 0;
-    s->posY.percent = 0;
-    s->paddingTop.unit = PUI_SIZE_PX;
-    s->paddingTop.value = 0;
-    s->paddingRight.unit = PUI_SIZE_PX;
-    s->paddingRight.value = 0;
-    s->paddingBottom.unit = PUI_SIZE_PX;
-    s->paddingBottom.value = 0;
-    s->paddingLeft.unit = PUI_SIZE_PX;
-    s->paddingLeft.value = 0;
-    s->name[0] = '\0';
-    s->hasColor = 0;
-    s->color = 0;
-    s->hasFg = 0;
-    s->fgColor = 0;
-    s->hasFont = 0;
-    s->font[0] = '\0';
-    s->nodes++;
-}
-
 void pui_NodeFree(pui_Node *n)
 {
     if (!n) return;
@@ -213,11 +293,11 @@ void pui_NodeFree(pui_Node *n)
     pui_NodeFree(n->next);
 
     if (n->font) free(n->font);
-    if (n->label) free(n->label);
+    //if (n->label) free(n->label);
 
     free(n);
 
-    nodeCount--;
+    if (nodeCount > 0) nodeCount--;
 }
 
 int pui_NodeCount(void)

@@ -10,6 +10,8 @@
 #ifndef TEXT_H
 #define TEXT_H 1
 
-int pui_Text(const char *args, void *user);
+struct pui_Call;
+
+int pui_Text(struct pui_Call *call);
 
 #endif

@@ -14,7 +14,7 @@
 #include "font.h"
 #include "utf8.h"
 #include "../cfg.h"
-#include "../parser/parse.h"
+#include "../parser/source.h"
 #include "../parser/value.h"
 
 typedef struct pui_FontEntry
@@ -60,21 +60,11 @@ const psf_font_t *pui_FontGet(const char *spec)
 
     if (!useSpec || !useSpec[0])
     {
-        if (!pui_DefineGet("DefaultFont"))
+        if (!pui_DefineString("DefaultFont", defBuf, sizeof(defBuf)) || !defBuf[0])
         {
             if (!warnedNoDefault)
             {
                 printf("pui: DefaultFont is not defined\n");
-                warnedNoDefault = 1;
-            }
-
-            return NULL;
-        }
-        if (!pui_ExpandArg("DefaultFont", defBuf, sizeof(defBuf)) || !defBuf[0])
-        {
-            if (!warnedNoDefault)
-            {
-                printf("pui: DefaultFont is invalid\n");
                 warnedNoDefault = 1;
             }
 

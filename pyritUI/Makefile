@@ -21,6 +21,9 @@ CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
 
 PARSER_SRCS := src/parser/parse.c       \
         src/parser/lexer.c              \
+        src/parser/ast.c                \
+        src/parser/source.c             \
+        src/parser/exec.c               \
         src/parser/node.c               \
         src/parser/context.c            \
         src/parser/value.c              \

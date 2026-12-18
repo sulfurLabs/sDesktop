@@ -245,6 +245,20 @@ int main(void)
 
                     CompDamage(&comp, cursor.x, cursor.y, cursor.w, cursor.h);
                     WMHandleInput(&wm, &ev, cursor.x, cursor.y);
+
+                    pui_InputEvent puiEv = { 0 };
+                    puiEv.type = PUI_INPUT_POINTER_MOVE;
+                    if (WMWindowAt(&wm, cursor.x, cursor.y))
+                    {
+                        puiEv.x = -1;
+                        puiEv.y = -1;
+                    }
+                    else
+                    {
+                        puiEv.x = cursor.x;
+                        puiEv.y = cursor.y;
+                    }
+                    pyrit.HandleInput("Desktop", &puiEv);
                 }
                 else if (ev.type == EV_MOUSE_BUTTON)
                 {
@@ -252,6 +266,17 @@ int main(void)
                     //printf("boop, %d\n", ev.code);
 
                     WMHandleInput(&wm, &ev, cursor.x, cursor.y);
+
+                    if (!WMWindowAt(&wm, cursor.x, cursor.y) && ev.code == 1)
+                    {
+                        pui_InputEvent puiEv = { 0 };
+                        puiEv.type = PUI_INPUT_POINTER_BUTTON;
+                        puiEv.x = cursor.x;
+                        puiEv.y = cursor.y;
+                        puiEv.button = PUI_INPUT_BUTTON_LEFT;
+                        puiEv.pressed = ev.value ? 1 : 0;
+                        pyrit.HandleInput("Desktop", &puiEv);
+                    }
                 }
                 else if (ev.type == EV_KEY)
                 {

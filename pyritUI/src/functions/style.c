@@ -11,121 +11,90 @@
 #include <string.h>
 
 #include "style.h"
-#include "../parser/lexer.h"
-#include "../parser/parse.h"
+#include "../commands.h"
+#include "../parser/node.h"
 #include "../parser/value.h"
 
-static int Size(const char *args, pui_Size *out)
+static pui_Value *Arg(pui_Call *call, int index)
 {
-    char value[PUI_ARGS_MAX];
+    if (!call || index < 0 || index >= call->argCount) return NULL;
 
-    if (!args) return 0;
-    if (!pui_ExpandArg(args, value, sizeof(value))) return 0;
-
-    return pui_ValueSize(value, out);
+    return &call->args[index];
 }
-
-static int Value(const char *args, char *value, int max)
+static int ArgString(pui_Call *call, int index, char *out, int max)
 {
-    if (!args) return 0;
+    pui_Value *v = Arg(call, index);
 
-    return pui_ExpandArg(args, value, max);
+    if (!v) return 0;
+
+    return pui_ValueString(v, out, max);
 }
-
-//read the next value till a coma comes
-// 1 == value found
-// 0 == end
-// -1 == broken
-//
-static int PosNext(const char **args, char *value, int max)
+static int ArgSize(pui_Call *call, int index, pui_Size *out)
 {
-    const char *p = *args;
-    int len = 0;
+    pui_Value *v = Arg(call, index);
 
-    while (pui_IsSpace((unsigned char)*p)) p++;
-    if (!*p)
-    {
-        *args = p;
+    if (!v) return 0;
 
-        return 0;
-    }
-
-    while (*p && *p != ',')
-    {
-        if (len >= max - 1) return -1;
-
-        value[len++] = *p++;
-    }
-
-    while (len > 0 && pui_IsSpace((unsigned char)value[len - 1])) len--;
-    if (len == 0) return -1;
-
-    value[len] = '\0';
-
-    if (*p == ',') p++;
-
-    *args = p;
-
-    return 1;
+    return pui_ValueSize(v, out);
 }
 
 //well its the container nameID
-int pui_Name(const char *args, void *user)
+int pui_Name(pui_Call *call)
 {
-    (void)user;
+    if (!call || !call->element) return 0;
 
-    return Value(args, pui_State()->name, sizeof(pui_State()->name));
+    return ArgString(
+        call,
+        0,
+        call->element->name,
+        sizeof(call->element->name)
+    );
 }
 
-int pui_Width(const char *args, void *user)
+int pui_Width(pui_Call *call)
 {
-    (void)user;
-
-    pui_ParseState *s = pui_State();
     pui_Size size;
 
-    if (!Size(args, &size)) return 0;
+    if (!call || !call->element) return 0;
+    if (!ArgSize(call, 0, &size)) return 0;
 
-    s->w = size;
-    s->wFill = size.unit == PUI_SIZE_FILL;
+    call->element->w = size;
+    call->element->wFill = size.unit == PUI_SIZE_FILL;
 
     return 1;
 }
-int pui_Height(const char *args, void *user)
-{
-    (void)user;
 
-    return Size(args, &pui_State()->h);
+int pui_Height(pui_Call *call)
+{
+    pui_Size size;
+
+    if (!call || !call->element) return 0;
+    if (!ArgSize(call, 0, &size)) return 0;
+
+    call->element->h = size;
+
+    return 1;
 }
 
 //layout(column) and layout(row)
-int pui_Layout(const char *args, void *user)
+int pui_Layout(pui_Call *call)
 {
-    (void)user;
+    char value[PUI_NAME_MAX];
 
-    pui_ParseState *s = pui_State();
-    char value[PUI_ARGS_MAX];
-    char name[PUI_NAME_MAX];
+    if (!call || !call->element) return 0;
+    if (!ArgString(call, 0, value, sizeof(value))) return 0;
 
-    if (
-        !Value(args, value, sizeof(value))
-    ) return 0;
-
-    if (
-        !pui_LookupName(value, value + strlen(value), name, sizeof(name))
-    ) return 0;
-
-    if (!strcmp(name, "column"))
+    if (!strcmp(value, "column"))
     {
-        s->layout = PUI_LAYOUT_COLUMN;
+        call->element->layout = PUI_LAYOUT_COLUMN;
     }
-    else if (!strcmp(name, "row"))
+    else if (!strcmp(value, "row"))
     {
-        s->layout = PUI_LAYOUT_ROW;
+        call->element->layout = PUI_LAYOUT_ROW;
     }
     else
     {
-        printf("pui: (layout) unknown '%s'\n", name);
+        printf("pui: (layout) unknown '%s'\n", value);
 
         return 0;
     }
@@ -134,46 +103,46 @@ int pui_Layout(const char *args, void *user)
 }
 
 //padding(top, right, bottom, left)
-int pui_Padding(const char *args, void *user)
+int pui_Padding(pui_Call *call)
 {
-    (void)user;
-
-    pui_ParseState *s = pui_State();
     pui_Size values[4];
-    const char *p = args;
 
-    if (!args) return 0;
+    if (!call || !call->element) return 0;
+    if (call->argCount != 4) return 0;
 
     for (int i = 0; i < 4; i++)
     {
-        char raw[PUI_ARGS_MAX];
-        char value[PUI_ARGS_MAX];
-        int r = PosNext(&p, raw, sizeof(raw));
-
-        if (r <= 0) return 0;
-        if (!pui_ExpandArg(raw, value, sizeof(value))) return 0;
-        if (!pui_ValueSize(value, &values[i])) return 0;
+        if (!ArgSize(call, i, &values[i])) return 0;
     }
 
-    while (pui_IsSpace((unsigned char)*p)) p++;
-    if (*p) return 0;
-
-    s->paddingTop = values[0];
-    s->paddingRight = values[1];
-    s->paddingBottom = values[2];
-    s->paddingLeft = values[3];
+    call->element->paddingTop = values[0];
+    call->element->paddingRight = values[1];
+    call->element->paddingBottom = values[2];
+    call->element->paddingLeft = values[3];
 
     return 1;
 }
 
-static int ParseColor(const char *who, const char *args, unsigned int *out, int *has)
-{
-    char value[PUI_ARGS_MAX];
+static int ParseColor(
+    pui_Call *call,
+    int index,
+    const char *who,
+    unsigned int *out,
+    int *has
+){
+    pui_Value *v = Arg(call, index);
 
-    if (!Value(args, value, sizeof(value))) return 0;
-    if (!pui_ValueColor(value, out))
+    if (!v) return 0;
+
+    if (!pui_ValueColor(v, out))
     {
-        printf("pui: (%s) cant draw '%s'\n", who, value);
+        char text[PUI_ARGS_MAX];
+
+        if (pui_ValueText(v, text, sizeof(text)))
+        {
+            printf("pui: (%s) cant draw '%s'\n", who, text);
+        }
+
         return 0;
     }
 
@@ -182,121 +151,120 @@ static int ParseColor(const char *who, const char *args, unsigned int *out, int 
     return 1;
 }
 
-int pui_Bg(const char *args, void *user)
+int pui_Bg(pui_Call *call)
 {
-    (void)user;
+    if (!call || !call->element) return 0;
 
-    pui_ParseState *s = pui_State();
-
-    return ParseColor("bg", args, &s->color, &s->hasColor);
+    return ParseColor(
+        call,
+        0,
+        "bg",
+        &call->element->color,
+        &call->element->hasColor
+    );
 }
 
-int pui_Fg(const char *args, void *user)
+int pui_Fg(pui_Call *call)
 {
-    (void)user;
+    if (!call || !call->element) return 0;
 
-    pui_ParseState *s = pui_State();
-
-    return ParseColor("fg", args, &s->fgColor, &s->hasFg);
+    return ParseColor(
+        call,
+        0,
+        "fg",
+        &call->element->fgColor,
+        &call->element->hasFg
+    );
 }
 
-int pui_Font(const char *args, void *user)
+int pui_Font(pui_Call *call)
 {
-    (void)user;
-
-    pui_ParseState *s = pui_State();
     char value[PUI_PATH_MAX];
 
-    if (!Value(args, value, sizeof(value))) return 0;
+    if (!call || !call->element) return 0;
+    if (!ArgString(call, 0, value, sizeof(value))) return 0;
     if (!value[0]) return 0;
 
-    snprintf(s->font, sizeof(s->font), "%s", value);
-    s->hasFont = 1;
+    snprintf(
+        call->element->font,
+        sizeof(call->element->font),
+        "%s",
+        value
+    );
+
+    call->element->hasFont = 1;
 
     return 1;
 }
 
-int pui_Anchor(const char *args, void *user)
+int pui_Anchor(pui_Call *call)
 {
-    (void)user;
+    char value[PUI_NAME_MAX];
 
-    pui_ParseState *s = pui_State();
-    char value[PUI_ARGS_MAX];
+    if (!call || !call->element) return 0;
+    if (!ArgString(call, 0, value, sizeof(value))) return 0;
 
-    if (!Value(args, value, sizeof(value))) return 0;
-
-    s->anchorBottom = !strcmp(value, "bottom");
+    call->element->anchorBottom = !strcmp(value, "bottom");
 
     return 1;
 }
 
 //align(left/center/right) or align(horizontal, vertical)
 // a single center means center on both axes
-int pui_Align(const char *args, void *user)
+int pui_Align(pui_Call *call)
 {
-    (void)user;
-
-    pui_ParseState *s = pui_State();
-    const char *p = args;
-    char raw[PUI_ARGS_MAX];
-    char token[PUI_ARGS_MAX];
     int alignH = PUI_ALIGN_START;
     int alignV = PUI_ALIGN_START;
-    int count = 0;
+    char value[PUI_NAME_MAX];
+    int count;
 
-    if (!args) return 0;
+    if (!call || !call->element) return 0;
 
-    for (;;)
+    count = call->argCount;
+
+    if (count < 1 || count > 2) return 0;
+    if (!ArgString(call, 0, value, sizeof(value))) return 0;
+
+    if (!strcmp(value, "left"))
     {
-        int r = PosNext(&p, raw, sizeof(raw));
+        alignH = PUI_ALIGN_START;
+    }
+    else if (!strcmp(value, "center"))
+    {
+        alignH = PUI_ALIGN_CENTER;
+    }
+    else if (!strcmp(value, "right"))
+    {
+        alignH = PUI_ALIGN_END;
+    }
+    else
+    {
+        return 0;
+    }
 
-        if (r == 0) break;
-        if (r < 0) return 0;
-        if (++count > 2) return 0;
-        if (!pui_ExpandArg(raw, token, sizeof(token))) return 0;
+    if (count == 2)
+    {
+        if (!ArgString(call, 1, value, sizeof(value))) return 0;
 
-        //first horizontal then vertical
-        if (count == 1)
+        if (!strcmp(value, "top"))
         {
-            if (!strcmp(token, "left"))
-            {
-                alignH = PUI_ALIGN_START;
-            }
-            else if (!strcmp(token, "center"))
-            {
-                alignH = PUI_ALIGN_CENTER;
-            }
-            else if (!strcmp(token, "right"))
-            {
-                alignH = PUI_ALIGN_END;
-            }
-            else
-            {
-                return 0;
-            }
+            alignV = PUI_ALIGN_START;
+        }
+        else if (!strcmp(value, "center"))
+        {
+            alignV = PUI_ALIGN_CENTER;
+        }
+        else if (!strcmp(value, "bottom"))
+        {
+            alignV = PUI_ALIGN_END;
         }
         else
         {
-            if (!strcmp(token, "top"))
-            {
-                alignV = PUI_ALIGN_START;
-            }
-            else if (!strcmp(token, "center"))
-            {
-                alignV = PUI_ALIGN_CENTER;
-            }
-            else if (!strcmp(token, "bottom"))
-            {
-                alignV = PUI_ALIGN_END;
-            }
-            else
-            {
-                return 0;
-            }
+            return 0;
         }
     }
 
-    if (count == 0) return 0;
+    //if (count == 0) return 0;
 
     //align(center) is both axes
     if (count == 1 && alignH == PUI_ALIGN_CENTER)
@@ -304,8 +272,57 @@ int pui_Align(const char *args, void *user)
         alignV = PUI_ALIGN_CENTER;
     }
 
-    s->alignH = alignH;
-    s->alignV = alignV;
+    call->element->alignH = alignH;
+    call->element->alignV = alignV;
+
+    return 1;
+}
+
+//top(10px), bottom(5%), left(0px), right(12px)
+// x then y
+static int PosSide(const pui_Value *v, pui_Pos *out, int *axis)
+{
+    pui_Size size;
+
+    if (!v || v->kind != PUI_VALUE_CALL) return 0;
+    if (!v->text) return 0;
+
+    if (
+        strcmp(v->text, "top") != 0 &&
+        strcmp(v->text, "bottom") != 0 &&
+        strcmp(v->text, "left") != 0 &&
+        strcmp(v->text, "right") != 0
+    ) return 0;
+
+    if (v->count != 1) return -1;
+    if (!pui_ValueSize(v->items[0], &size)) return -1;
+
+    //fill means nothing for an offset
+    if (size.unit == PUI_SIZE_FILL) return -1;
+
+    if (!strcmp(v->text, "top"))
+    {
+        out->mode = PUI_POS_COORD;
+        *axis = 1;
+    }
+    else if (!strcmp(v->text, "bottom"))
+    {
+        out->mode = PUI_POS_END_OFFSET;
+        *axis = 1;
+    }
+    else if (!strcmp(v->text, "left"))
+    {
+        out->mode = PUI_POS_COORD;
+        *axis = 0;
+    }
+    else
+    {
+        out->mode = PUI_POS_END_OFFSET;
+        *axis = 0;
+    }
+
+    out->value = size.value;
+    out->percent = size.unit == PUI_SIZE_PERCENT;
 
     return 1;
 }
@@ -322,12 +339,10 @@ int pui_Align(const char *args, void *user)
 //   position(30px, 30px)
 // or
 //   position(30%, 30%)
-int pui_Position(const char *args, void *user)
+// and the offset sides like
+//   position(bottom(40px), left(0px))
+int pui_Position(pui_Call *call)
 {
-    (void)user;
-
-    pui_ParseState *s = pui_State();
-    const char *p = args;
     pui_Pos x =
     {
         PUI_POS_START,
@@ -343,52 +358,88 @@ int pui_Position(const char *args, void *user)
 
     int xSet = 0;
     int ySet = 0;
+    int xBare = 0;
+    int yBare = 0;
     int center = 0;
-    int count = 0;
-    char raw[PUI_ARGS_MAX];
-    char token[PUI_ARGS_MAX];
+    int axis = 0;
+    char word[PUI_NAME_MAX];
 
-    if (!args) return 0;
+    if (!call || !call->element) return 0;
+    if (call->argCount < 1 || call->argCount > 2) return 0;
 
-    for (;;)
+    for (int i = 0; i < call->argCount; i++)
     {
-        int r = PosNext(&p, raw, sizeof(raw));
+        pui_Value *v = &call->args[i];
+        pui_Pos offset = { PUI_POS_START, 0, 0 };
+        int side = PosSide(v, &offset, &axis);
 
-        if (r == 0) break;
-        if (r < 0) return 0;
-        if (++count > 2) return 0;
-        if (!pui_ExpandArg(raw, token, sizeof(token))) return 0;
+        if (side < 0) return 0;
+        // x then y
+        if (side > 0)
+        {
+            //only one side per axis
+            if (axis == 0)
+            {
+                if (xSet) return 0;
 
-        if (!strcmp(token, "center"))
+                x = offset;
+                xSet = 1;
+            }
+            else
+            {
+                if (ySet) return 0;
+
+                y = offset;
+                ySet = 1;
+            }
+
+            continue;
+        }
+
+        if (!pui_ValueString(v, word, sizeof(word))) return 0;
+
+        if (!strcmp(word, "center"))
         {
             center = 1;
         }
-        else if (!strcmp(token, "top"))
+        else if (!strcmp(word, "top"))
         {
+            if (ySet) return 0;
+
             y.mode = PUI_POS_START;
             ySet = 1;
+            yBare = 1;
         }
-        else if (!strcmp(token, "bottom"))
+        else if (!strcmp(word, "bottom"))
         {
+            if (ySet) return 0;
+
             y.mode = PUI_POS_END;
             ySet = 1;
+            yBare = 1;
         }
-        else if (!strcmp(token, "left"))
+        else if (!strcmp(word, "left"))
         {
+            if (xSet) return 0;
+
             x.mode = PUI_POS_START;
             xSet = 1;
+            xBare = 1;
         }
-        else if (!strcmp(token, "right"))
+        else if (!strcmp(word, "right"))
         {
+            if (xSet) return 0;
+
             x.mode = PUI_POS_END;
             xSet = 1;
+            xBare = 1;
         }
 
         else
         {
             pui_Size size;
 
-            if (!pui_ValueSize(token, &size)) return 0;
+            if (!pui_ValueSize(v, &size)) return 0;
             if (size.unit == PUI_SIZE_FILL) return 0;
 
             //x is before y
@@ -416,7 +467,7 @@ int pui_Position(const char *args, void *user)
         }
     }
 
-    if (count == 0) return 0;
+    //if (count == 0) return 0;
 
     //center just fills the axes
     if (center)
@@ -424,52 +475,58 @@ int pui_Position(const char *args, void *user)
         if (!xSet)
         {
             x.mode = PUI_POS_CENTER;
-            x.value = 0;
-            x.percent = 0;
+            /*x.value = 0;
+            x.percent = 0;*/
 
             xSet = 1;
         }
         if (!ySet)
         {
             y.mode = PUI_POS_CENTER;
-            y.value = 0;
-            y.percent = 0;
+            /*y.value = 0;
+            y.percent = 0;*/
 
             ySet = 1;
         }
     }
 
-    if (xSet && !ySet && x.mode != PUI_POS_COORD)
+    if (xSet && !ySet && xBare)
     {
         y.mode = PUI_POS_CENTER;
-        y.value = 0;
-        y.percent = 0;
+        /*y.value = 0;
+        y.percent = 0;*/
 
         ySet = 1;
     }
-    if (ySet && !xSet && y.mode != PUI_POS_COORD)
+    if (ySet && !xSet && yBare)
     {
         x.mode = PUI_POS_CENTER;
-        x.value = 0;
-        x.percent = 0;
+        /*x.value = 0;
+        x.percent = 0;*/
 
         xSet = 1;
     }
 
-    s->positioned = 1;
-    s->posX = x;
-    s->posY = y;
+    call->element->positioned = 1;
+    call->element->posX = x;
+    call->element->posY = y;
 
     return 1;
 }
 
-//Style(...) is just args in extra call
-// they run like normal pui text
-int pui_Style(const char *args, void *user)
+//Style(...) runs the property call on the element
+int pui_Style(pui_Call *call)
 {
-    (void)user;
+    if (!call || !call->ast || !call->element) return 0;
 
-    char buf[PUI_ARGS_MAX];
+    for (int i = 0; i < call->ast->argCount; i++)
+    {
+        pui_Dispatch(
+            call->exec,
+            call->ast->args[i],
+            call->element
+        );
+    }
 
-    return pui_DispatchArgs(args, buf, sizeof(buf));
+    return 1;
 }

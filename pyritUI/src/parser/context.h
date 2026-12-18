@@ -10,6 +10,8 @@
 #ifndef CONTEXT_H
 #define CONTEXT_H 1
 
+#include <pui.h>
+
 #include "../cfg.h"
 #include "node.h"
 
@@ -28,8 +30,19 @@ typedef struct pui_Context
     pui_Property *properties;
     pui_Property *runtime;
 
+    //auto id is fresh per context btw
+    int nodes;
+
+    //per context input stuff
+    pui_Input input;
+    pui_Node *hovered;
+    pui_Node *pressed;
+    int laidOut;
+
     struct pui_Context *next;
 } pui_Context;
+
+struct pui_Call;
 
 pui_Context *pui_ContextFirst(void);
 pui_Context *pui_ContextFind(const char *name);
@@ -42,6 +55,6 @@ int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value);
 int pui_ContextPropertySetDefault(pui_Context *c, const char *name, const char *value);
 int pui_ContextPropertyRemove(pui_Context *c, const char *name);
 
-int pui_SetContext(const char *args, void *user);
+int pui_SetContext(struct pui_Call *call);
 
 #endif

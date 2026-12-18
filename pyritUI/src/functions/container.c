@@ -10,23 +10,18 @@
 #include <pui.h>
 
 #include "container.h"
-#include "../parser/parse.h"
+#include "../commands.h"
 #include "../parser/node.h"
 
-int pui_Container(const char *args, void *user)
+int pui_Container(pui_Call *call)
 {
-    (void)user;
+    if (!call || !call->element) return 0;
 
-    char buf[PUI_ARGS_MAX];
-    pui_Node *n;
+    call->node = pui_NodeCreate(
+        call->exec,
+        call->element,
+        "Container"
+    );
 
-    //the args run first so the pending props r ready
-    if (!pui_DispatchArgs(args, buf, sizeof(buf))) return 0;
-
-    n = pui_NodeCreate("Container");
-    if (!n) return 0;
-
-    pui_NodeUse(n);
-
-    return 1;
+    return call->node != NULL;
 }

@@ -13,7 +13,7 @@
 
 #include "context.h"
 #include "value.h"
-#include "parse.h"
+#include "commands.h"
 #include "lexer.h"
 
 static pui_Context *contextsFirst;
@@ -233,6 +233,10 @@ pui_Context *pui_ContextUse(const char *name)
         return NULL;
     }
 
+    //the context name is the root of IDpath
+    snprintf(c->root->id, sizeof(c->root->id), "%s", name);
+    c->root->explicitId = 1;
+
     if (contextsLast) contextsLast->next = c;
     else contextsFirst = c;
 
@@ -262,24 +266,25 @@ void pui_ContextClear(void)
 }
 
 //the context is the section to where to draw
-int pui_SetContext(const char *args, void *user)
+int pui_SetContext(struct pui_Call *call)
 {
-    (void)user;
-
-    pui_ParseState *s = pui_State();
     pui_Context *c;
+    pui_ExecContext *e;
     char name[PUI_NAME_MAX];
 
-    if (!args) return 0;
-    if (!pui_ExpandArg(args, name, sizeof(name))) return 0;
+    if (!call || !call->argCount) return 0;
+    if (!pui_ValueString(&call->args[0], name, sizeof(name))) return 0;
 
     c = pui_ContextUse(name);
     if (!c) return 0;
 
-    s->context = c;
-    s->parent = NULL;
-    s->lastNode = c->root;
-    s->nodes = 0; //auto ids start fresh per context
+    e = call->exec;
+    if (!e) return 0;
+
+    e->context = c;
+    e->parent = c->root;
+    e->last = c->root;
+    c->nodes = 0; //auto id
 
     return 1;
 }

@@ -16,7 +16,7 @@
 #include "value.h"
 
 void pui_RenderTree(
-    const pui_Node *root,
+    pui_Node *root,
     pui_Target *t,
     const char *context,
     int sx,

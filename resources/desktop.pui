@@ -18,7 +18,7 @@ SetContext(Desktop)
     }
 
     Container(
-        ID("desktop.taskbar"),
+        ID("Taskbar"),
         Style(
             layout(column),
             anchor(bottom),
@@ -28,7 +28,7 @@ SetContext(Desktop)
         )
     ){
         Button(
-            ID("taskbar.button.terminal"),
+            ID("StartButton"),
             Style(
                 height(TaskbarButtonHeight),
                 width(80),
@@ -54,6 +54,20 @@ SetContext(Desktop)
                     )
                 ),
                 bg(argb(255, 45, 45, 45))
+            ),
+            OnClick(
+                Container(
+                    width(100px),
+                    height(300px),
+                    position(bottom(50px), left(50px))
+                ){
+                    Label(
+                        "menu",
+                        Style(
+                            align(center)
+                        )
+                    )
+                }
             )
             Image("/usr/share/applications/terminal.png"),
             Label(
@@ -63,7 +77,7 @@ SetContext(Desktop)
                     align(center)
                 )
             ),
-            Execute(DefaultTerminal)
+            //Execute(DefaultTerminal)
         }
     }
 }

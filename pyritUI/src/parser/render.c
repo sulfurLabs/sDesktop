@@ -39,15 +39,6 @@ typedef struct
     unsigned int fg;
 } pui_Render;
 
-//a rectangle in target space
-typedef struct
-{
-    int x;
-    int y;
-    int w;
-    int h;
-} pui_Rect;
-
 static int ClampInt(long long v)
 {
     if (v < INT_MIN) return INT_MIN;
@@ -113,6 +104,17 @@ static int PosOffset(const pui_Pos *p, int area, int size)
         //where to place smth
         case PUI_POS_END:
             off = (long long)area - size;
+            break;
+
+        //keep offset to right/bottom edge
+        case PUI_POS_END_OFFSET:
+            off =
+                (long long)area - size - (
+                    p->percent
+                    ? (long long)area * p->value / 100
+                    : p->value
+                )
+            ;
             break;
 
         case PUI_POS_CENTER:
@@ -226,17 +228,25 @@ static void DrawRect(
 
 static unsigned int ResolveFgColor(const pui_Render *l)
 {
-    char buf[PUI_ARGS_MAX];
+    pui_Value v;
     unsigned int color = 0xFF000000u;
 
     if (l->hasFg) return l->fg;
+    if (!pui_DefineExists("DefaultTextColor")) return color;
 
-    if (
-        pui_DefineGet("DefaultTextColor") &&
-        pui_ExpandArg("DefaultTextColor", buf, sizeof(buf))
-    ){
-        if (pui_ValueColor(buf, &color)) return color;
+    pui_ValueInit(&v);
+
+    if (pui_ValueResolveName(NULL, "DefaultTextColor", &v))
+    {
+        if (pui_ValueColor(&v, &color))
+        {
+            pui_ValueFree(&v);
+
+            return color;
+        }
     }
+
+    pui_ValueFree(&v);
 
     return 0xFF000000u;
 }
@@ -329,7 +339,7 @@ static void DrawTextNode(
 //cuz RenderChildren needs RenderNode
 static void RenderNode(
     pui_Render *l,
-    const pui_Node *n,
+    pui_Node *n,
     pui_Rect rect,
     pui_Rect area,
     pui_Rect clip
@@ -337,14 +347,14 @@ static void RenderNode(
 
 static void RenderChildren(
     pui_Render *l,
-    const pui_Node *first,
+    pui_Node *first,
     int layout,
     pui_Rect area,
     pui_Rect clip,
     int alignH,
     int alignV
 ){
-    const pui_Node *n;
+    pui_Node *n;
     long long fixed;
     long long remaining;
     long long occupied;
@@ -549,7 +559,7 @@ static void RenderChildren(
 
 static void RenderNode(
     pui_Render *l,
-    const pui_Node *n,
+    pui_Node *n,
     pui_Rect rect,
     pui_Rect area,
     pui_Rect clip
@@ -567,6 +577,10 @@ static void RenderNode(
     int padBottom;
     int padLeft;
     unsigned int prevFg = l->fg;
+
+    //keeps for input
+    n->rect = rect;
+    n->clip = clip;
 
     if (n->font)
     {
@@ -645,7 +659,7 @@ static void RenderNode(
 }
 
 void pui_RenderTree(
-    const pui_Node *root,
+    pui_Node *root,
     pui_Target *t,
     const char *context,
     int sx,
@@ -678,6 +692,9 @@ void pui_RenderTree(
     area.y = 0;
     area.w = t->w;
     area.h = t->h;
+
+    root->rect = area;
+    root->clip = area;
 
     RenderChildren(
         &l,

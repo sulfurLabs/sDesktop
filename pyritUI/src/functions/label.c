@@ -7,145 +7,49 @@
 // FILE: label.c
 //
 
-#include <stdlib.h>
-#include <string.h>
-
 #include <pui.h>
 
 #include "label.h"
 #include "../commands.h"
-#include "../parser/lexer.h"
-#include "../parser/parse.h"
 #include "../parser/node.h"
 
-static int IsStyleCall(const char *start, int len)
+//the first arg that is not a style property is the label
+static const pui_Ast *LabelExpr(const pui_Ast *ast)
 {
-    char name[PUI_NAME_MAX];
-    int i = 0;
+    if (!ast) return NULL;
 
-    if (len <= 0 || start[0] == '"') return 0;
-
-    while (i < len && pui_IsNameChar((unsigned char)start[i]))
+    for (int i = 0; i < ast->argCount; i++)
     {
-        if (i >= PUI_NAME_MAX - 1) return 0;
-        name[i] = start[i];
-        i++;
+        const pui_Ast *arg = ast->args[i];
+
+        if (pui_IsPropertyCall(arg)) continue;
+
+        return arg;
     }
 
-    if (i == 0) return 0;
-    name[i] = '\0';
-
-    while (i < len && pui_IsSpace((unsigned char)start[i])) i++;
-    if (i >= len || start[i] != '(') return 0;
-    if (start[len - 1] != ')') return 0;
-
-    if (strcmp(name, "GetArg") == 0 || strcmp(name, "Bind") == 0) return 0;
-
-    return pui_Find(name) != NULL;
+    return NULL;
 }
 
-int pui_TextNode(const char *type, const char *args)
+int pui_TextNode(const char *type, pui_Call *call)
 {
-    char styleBuf[PUI_ARGS_MAX];
-    char dispatchBuf[PUI_ARGS_MAX];
-    int styleLen = 0;
-    const char *textStart = NULL;
-    int textLen = 0;
-    pui_Node *n;
+    if (!call || !call->element) return 0;
 
-    styleBuf[0] = '\0';
+    call->node = pui_NodeCreate(
+        call->exec,
+        call->element,
+        type
+    );
 
-    if (args)
-    {
-        const char *item = args;
-        const char *p = args;
-        int level = 0;
-        int quoted = 0;
+    if (!call->node) return 0;
 
-        for (;;)
-        {
-            int atEnd = (*p == '\0');
-            if (!atEnd)
-            {
-                if (*p == '"')
-                {
-                    quoted = !quoted;
-                }
-                else if (!quoted)
-                {
-                    if (*p == '(') level++;
-                    else if (*p == ')' && level > 0) level--;
-                }
-            }
-
-            if (atEnd || (*p == ',' && !quoted && level == 0))
-            {
-                const char *start = item;
-                const char *stop = p;
-
-                while (start < stop && pui_IsSpace((unsigned char)*start)) start++;
-                while (stop > start && pui_IsSpace((unsigned char)stop[-1])) stop--;
-
-                if (stop > start)
-                {
-                    int len = (int)(stop - start);
-
-                    if (IsStyleCall(start, len))
-                    {
-                        if (styleLen > 0)
-                        {
-                            if (styleLen + 1 >= (int)sizeof(styleBuf)) return 0;
-                            styleBuf[styleLen++] = ',';
-                        }
-
-                        if (styleLen + len >= (int)sizeof(styleBuf)) return 0;
-
-                        memcpy(styleBuf + styleLen, start, (size_t)len);
-                        styleLen += len;
-                        styleBuf[styleLen] = '\0';
-                    }
-                    else
-                    {
-                        if (textStart) return 0;
-                        textStart = start;
-                        textLen = len;
-                    }
-                }
-
-                if (atEnd) break;
-                item = p + 1;
-            }
-
-            p++;
-        }
-
-        if (styleLen > 0 && !pui_DispatchArgs(styleBuf, dispatchBuf, sizeof(dispatchBuf)))
-        {
-            return 0;
-        }
-    }
-
-    n = pui_NodeCreate(type);
-    if (!n) return 0;
-
-    pui_NodeUse(n);
-
-    if (textStart && textLen > 0)
-    {
-        n->label = malloc((size_t)textLen + 1);
-        if (n->label)
-        {
-            memcpy(n->label, textStart, (size_t)textLen);
-            n->label[textLen] = '\0';
-        }
-    }
+    //the ast stays alive with the document
+    // so GetArg works at render
+    call->node->label = (pui_Ast *)LabelExpr(call->ast);
 
     return 1;
 }
 
-int pui_Label(const char *args, void *user)
+int pui_Label(pui_Call *call)
 {
-    (void)user;
-
-    return pui_TextNode("Label", args);
+    return pui_TextNode("Label", call);
 }

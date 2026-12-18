@@ -10,6 +10,8 @@
 #ifndef CONTAINER_H
 #define CONTAINER_H 1
 
-int pui_Container(const char *args, void *user);
+struct pui_Call;
+
+int pui_Container(struct pui_Call *call);
 
 #endif

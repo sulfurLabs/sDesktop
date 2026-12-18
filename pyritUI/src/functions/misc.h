@@ -10,10 +10,14 @@
 #ifndef MISC_H
 #define MISC_H 1
 
-int pui_Define(const char *args, void *user);
-int pui_Bind(const char *args, void *user);
-int pui_SetArg(const char *args, void *user);
-int pui_OnHover(const char *args, void *user);
-int pui_Quiet(const char *args, void *user);
+struct pui_Call;
+
+int pui_Define(struct pui_Call *call);
+int pui_Bind(struct pui_Call *call);
+int pui_SetArg(struct pui_Call *call);
+int pui_OnHover(struct pui_Call *call);
+int pui_OnClick(struct pui_Call *call);
+int pui_Noop(struct pui_Call *call);
+int pui_Quiet(struct pui_Call *call);
 
 #endif

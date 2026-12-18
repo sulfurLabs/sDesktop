@@ -10,13 +10,50 @@
 #ifndef LEXER_H
 #define LEXER_H 1
 
+//the token stream doesnt know any comments
+#define PUI_TOK_EOF     0
+#define PUI_TOK_NAME    1 //command/bare identifier
+#define PUI_TOK_STRING  2 //decoded quoted string
+#define PUI_TOK_VALUE   3 //bare literal like 80px or 0xFF
+#define PUI_TOK_LPAREN  4
+#define PUI_TOK_RPAREN  5
+#define PUI_TOK_LBRACE  6
+#define PUI_TOK_RBRACE  7
+#define PUI_TOK_COMMA   8
+#define PUI_TOK_SEMI    9
+#define PUI_TOK_NEWLINE 10
+#define PUI_TOK_ERROR   11
+
+typedef struct
+{
+    int type;
+    const char *text;
+    int len;
+    int line;
+    int column;
+} pui_Token;
+
+typedef struct
+{
+    const char *src;
+    int len;
+    int pos;
+    int line;
+    int column;
+
+    //decoded strings point to this
+    // until new token
+    char *strbuf;
+    int strcap;
+    int failed;
+} pui_Lexer;
+
+void pui_LexerInit(pui_Lexer *lx, const char *src, int len);
+void pui_LexerFree(pui_Lexer *lx);
+
+int pui_LexerNext(pui_Lexer *lx, pui_Token *tok);
+
 int pui_IsNameChar(int c);
 int pui_IsSpace(int c);
-char *pui_SkipSpace(char *p);
-void pui_TrimTail(char *start, char *end);
-void pui_StripComments(char *s);
-
-int pui_ScanQuote(char **pp, char *buf, int max);
-int pui_ScanCall(char *start, char **after, char *args, int max);
 
 #endif

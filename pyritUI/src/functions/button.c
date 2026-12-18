@@ -10,22 +10,18 @@
 #include <pui.h>
 
 #include "button.h"
-#include "../parser/parse.h"
+#include "../commands.h"
 #include "../parser/node.h"
 
-int pui_Button(const char *args, void *user)
+int pui_Button(pui_Call *call)
 {
-    (void)user;
+    if (!call || !call->element) return 0;
 
-    char buf[PUI_ARGS_MAX];
-    pui_Node *n;
+    call->node = pui_NodeCreate(
+        call->exec,
+        call->element,
+        "Button"
+    );
 
-    if (!pui_DispatchArgs(args, buf, sizeof(buf))) return 0;
-
-    n = pui_NodeCreate("Button");
-    if (!n) return 0;
-
-    pui_NodeUse(n);
-
-    return 1;
+    return call->node != NULL;
 }

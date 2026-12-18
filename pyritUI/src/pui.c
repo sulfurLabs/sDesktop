@@ -21,6 +21,7 @@
 #include "parser/node.h"
 #include "parser/render.h"
 #include "parser/value.h"
+#include "parser/source.h"
 #include "text/font.h"
 
 int pui_SetProperty(
@@ -35,18 +36,6 @@ int pui_SetProperty(
     return pui_ContextPropertySet(c, name, value);
 }
 
-static int ParseArrayValue(
-    const char *value,
-    char *expanded,
-    size_t expanded_size,
-    pui_Array *out
-){
-    if (!value || !expanded || !out) return 0;
-    if (pui_ExpandArg(value, expanded, (int)expanded_size) <= 0) return 0;
-
-    return pui_ValueArray(expanded, out);
-}
-
 static int GetArrayItem(
     const char *context,
     const char *value,
@@ -54,41 +43,27 @@ static int GetArrayItem(
     char *out,
     size_t out_size
 ){
-    char expanded[PUI_ARGS_MAX];
-    char item[PUI_ARGS_MAX];
-    char resolved[PUI_ARGS_MAX];
+    pui_Value root;
     pui_Array array;
-    int len;
+    int ok = 0;
 
-    if (!out || !out_size || out_size > (size_t)INT_MAX) return 0;
-    if (!ParseArrayValue(value, expanded, sizeof(expanded), &array)) return 0;
-    if (index >= (size_t)array.count) return 0;
+    (void)context;
 
-    if (array.items[index].len <= 0) return 0;
-    if ((size_t)array.items[index].len >= sizeof(item)) return 0;
+    if (!value || !out || !out_size) return 0;
+    if (out_size > (size_t)INT_MAX) return 0;
 
-    memcpy(
-        item,
-        array.items[index].start,
-        (size_t)array.items[index].len
-    );
-    item[array.items[index].len] = '\0';
+    pui_ValueInit(&root);
 
-    len = pui_ResolveLabel(item, context, resolved, sizeof(resolved));
+    if (!pui_ValueParseText(value, &root)) goto done;
+    if (!pui_ValueArray(&root, &array)) goto done;
+    if (index >= (size_t)array.count) goto done;
 
-    if (len <= 0)
-    {
-        if (strcmp(item, "\"\"") != 0) return 0;
+    ok = pui_ValueString(array.items[index], out, (int)out_size);
 
-        resolved[0] = '\0';
-        len = 0;
-    }
+done:
+    pui_ValueFree(&root);
 
-    if ((size_t)len >= out_size) return 0;
-
-    memcpy(out, resolved, (size_t)len + 1);
-
-    return 1;
+    return ok;
 }
 
 //splits [index] (optional trailing) from the property name
@@ -260,7 +235,163 @@ int pui_RenderContext(
         dh
     );
 
+    //rects are ready for input now
+    c->laidOut = 1;
+
     return 1;
+}
+
+static int InputRectHasPoint(pui_Rect r, int x, int y)
+{
+    long long px = x;
+    long long py = y;
+
+    if (r.w <= 0 || r.h <= 0) return 0;
+
+    if (px < r.x || px >= (long long)r.x + r.w) return 0;
+    if (py < r.y || py >= (long long)r.y + r.h) return 0;
+
+    return 1;
+}
+
+static int InputNodeHasPoint(const pui_Node *n, int x, int y)
+{
+    if (!InputRectHasPoint(n->rect, x, y)) return 0;
+    return InputRectHasPoint(n->clip, x, y);
+}
+
+static pui_Node *InputButtonNode(pui_Node *n, int x, int y);
+
+static pui_Node *InputButtonList(
+    pui_Node *first,
+    int x,
+    int y,
+    int positioned
+){
+    pui_Node *hit;
+
+    if (!first) return NULL;
+
+    //last drawn is first
+    hit = InputButtonList(first->next, x, y, positioned);
+    if (hit) return hit;
+
+    if (positioned != (first->positioned != 0)) return NULL;
+
+    return InputButtonNode(first, x, y);
+}
+
+static pui_Node *InputButtonNode(pui_Node *n, int x, int y)
+{
+    pui_Node *hit;
+
+    //kids r drawn over the node
+    hit = InputButtonList(n->kids, x, y, 1);
+    if (hit) return hit;
+
+    hit = InputButtonList(n->kids, x, y, 0);
+    if (hit) return hit;
+
+    if (strcmp(n->type, "Button") != 0) return NULL;
+    if (!InputNodeHasPoint(n, x, y)) return NULL;
+
+    return n;
+}
+
+static pui_Node *InputFindButton(pui_Context *c, int x, int y)
+{
+    pui_Node *hit;
+
+    if (!c || !c->laidOut || !c->root) return NULL;
+
+    hit = InputButtonList(c->root->kids, x, y, 1);
+    if (hit) return hit;
+
+    return InputButtonList(c->root->kids, x, y, 0);
+}
+
+int pui_SetInput(const char *name, const pui_Input *input)
+{
+    pui_Context *c = pui_ContextFind(name);
+
+    if (!c) return 0;
+
+    if (!input)
+    {
+        //no callbacks means no hover or press
+        memset(&c->input, 0, sizeof(c->input));
+
+        c->hovered = NULL;
+        c->pressed = NULL;
+
+        return 1;
+    }
+
+    c->input = *input;
+
+    return 1;
+}
+
+int pui_HandleInput(const char *name, const pui_InputEvent *event)
+{
+    pui_Context *c;
+    pui_Node *hit;
+    pui_Node *prev;
+    pui_Node *pressed;
+
+    if (!name || !event) return 0;
+
+    c = pui_ContextFind(name);
+    if (!c) return 0;
+
+    //no render yet
+    if (!c->laidOut) return 0;
+
+    if (event->type == PUI_INPUT_POINTER_MOVE)
+    {
+        hit = InputFindButton(c, event->x, event->y);
+        prev = c->hovered;
+
+        if (hit == prev) return 1;
+
+        c->hovered = hit;
+
+        if (prev && c->input.OnHover)
+        {
+            c->input.OnHover(prev->id, 0, c->input.user);
+        }
+        if (hit && c->input.OnHover)
+        {
+            c->input.OnHover(hit->id, 1, c->input.user);
+        }
+
+        return 1;
+    }
+    if (event->type == PUI_INPUT_POINTER_BUTTON)
+    {
+        //other buttons dont do anything
+        if (event->button != PUI_INPUT_BUTTON_LEFT) return 1;
+
+        if (event->pressed)
+        {
+            c->pressed = InputFindButton(c, event->x, event->y);
+            return 1;
+        }
+
+        pressed = c->pressed;
+        hit = InputFindButton(c, event->x, event->y);
+        c->pressed = NULL;
+
+        //only the release on the same button counts
+        if (pressed && pressed == hit && c->input.OnClick)
+        {
+            c->input.OnClick(hit->id, c->input.user);
+        }
+
+        return 1;
+    }
+
+    return 0;
 }
 
 static void DumpSize(const pui_Size *s)
@@ -332,8 +463,16 @@ static void DumpNodes(
 
 void pui_DrawDiag(void)
 {
+    pui_Document *doc = pui_DocumentCurrent();
+
     printf("pui: %d nodes\n", pui_NodeCount());
     pui_DefineDiag();
+
+    if (doc)
+    {
+        printf("pui: ast\n");
+        pui_AstListDump(doc->statements, doc->statementCount);
+    }
 
     for (pui_Context *c = pui_ContextFirst(); c; c = c->next)
     {
@@ -358,22 +497,21 @@ void pui_Shutdown(void)
     pui_FontClear();
     pui_ContextClear();
     pui_DefineClear();
+    pui_DocumentRelease();
     pui_ResetResourceRoot();
 }
 
 const struct pyrit pyrit =
 {
     .Init = pui_Init,
-    .RegisterFunction = pui_RegisterFunction,
-    .RunFunction = pui_RunFunction,
-    .ExpandArg = pui_ExpandArg,
-    .Unregister = pui_Unregister,
     .SetProperty = pui_SetProperty,
     .GetProperty = pui_GetProperty,
     .RemoveProperty = pui_RemoveProperty,
-    .SetContext = pui_SetContext,
+    //.SetContext = pui_SetContext,
     .LoadFile = pui_LoadFile,
     .RenderContext = pui_RenderContext,
+    .SetInput = pui_SetInput,
+    .HandleInput = pui_HandleInput,
     .DrawDiag = pui_DrawDiag,
     .Shutdown = pui_Shutdown
 };

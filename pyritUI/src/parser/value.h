@@ -13,55 +13,84 @@
 #include <pui.h>
 
 #include "../cfg.h"
+#include "ast.h"
 #include "node.h"
 
-typedef struct
-{
-    char *name;
-    char *value;
-} pui_DefineEntry;
+//everything a pui argument can be resolved to
+#define PUI_VALUE_NONE   0
+#define PUI_VALUE_STRING 1
+#define PUI_VALUE_IDENT  2
+#define PUI_VALUE_NUMBER 3
+#define PUI_VALUE_BOOL   4
+#define PUI_VALUE_CALL   5
+#define PUI_VALUE_ARRAY  6
 
-//one raw element of Array(...)
-// the pointers stay inside the parsed string
-typedef struct
+typedef struct pui_Value
 {
-    const char *start;
-    int len;
-} pui_ArrayItem;
+    int kind;
+
+    char *text;
+    char *unit; //numeric units ("px", "%")
+    long number;
+    int isHex;
+    int boolean;
+
+    struct pui_Value **items; //call args or array elements
+    int count;
+} pui_Value;
 
 typedef struct
 {
     int count;
-    pui_ArrayItem items[PUI_ARRAY_MAX];
+    const pui_Value *items[PUI_ARRAY_MAX];
 } pui_Array;
 
-void pui_DefineDiag(void);
-void pui_DefineClear(void);
+typedef struct pui_Resolve
+{
+    const char *context;
+    int depth;
+    const char *names[PUI_DEPTH_MAX];
+    int nameCount;
+} pui_Resolve;
 
-const char *pui_DefineGet(const char *name);
-const char *pui_DefineName(int index);
-const char *pui_DefineValue(int index);
+void pui_ValueInit(pui_Value *v);
+void pui_ValueFree(pui_Value *v);
 
-int pui_LookupName(const char *start, const char *end, char *name, int max);
-const char *pui_Lookup(
-    const char *context,
-    const char *name
+void pui_ResolveInit(pui_Resolve *r, const char *context);
+int pui_ValueResolve(pui_Resolve *r, const pui_Ast *ast, pui_Value *out);
+int pui_ValueResolveName(const char *context, const char *name, pui_Value *out);
+int pui_ValueParseText(const char *text, pui_Value *out);
+
+int pui_ValueString(const pui_Value *v, char *out, int max);
+int pui_ValueText(const pui_Value *v, char *out, int max);
+int pui_ValueNumber(const pui_Value *v, long *out);
+int pui_ValueBool(const pui_Value *v, int *out);
+int pui_ValueSize(const pui_Value *v, pui_Size *out);
+int pui_ValueColor(const pui_Value *v, unsigned int *out);
+int pui_ValueIsArray(const pui_Value *v);
+int pui_ValueArray(const pui_Value *v, pui_Array *out);
+int pui_ValueIsWord(const pui_Value *v, const char *word);
+
+int pui_DefineSet(
+    const char *name,
+    pui_Ast **exprs,
+    int exprCount,
+    pui_Ast **block,
+    int blockCount
 );
+int pui_DefineExists(const char *name);
+int pui_DefineString(const char *name, char *out, int max);
 
-int pui_DefineSet(const char *name, const char *value);
+void pui_DefineClear(void);
+void pui_DefineDiag(void);
 int pui_DefineCount(void);
+const char *pui_DefineName(int index);
 
 int pui_ResolveLabel(
-    const char *raw,
+    const pui_Ast *expr,
     const char *context,
     char *out,
     int max
 );
-
-int pui_ExpandArg(const char *arg, char *out, int max);
-int pui_ValueColor(const char *value, unsigned int *out);
-int pui_ValueSize(const char *value, pui_Size *out);
-int pui_ValueIsArray(const char *value);
-int pui_ValueArray(const char *value, pui_Array *out);
 
 #endif
