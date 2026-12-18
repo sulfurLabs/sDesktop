@@ -35,6 +35,11 @@ typedef struct
 
 #define PUI_INPUT_BUTTON_LEFT 1
 
+//what HandleInput did
+#define PUI_INPUT_IGNORED 0
+#define PUI_INPUT_HANDLED 1
+#define PUI_INPUT_REDRAW  2
+
 typedef struct
 {
     int type;

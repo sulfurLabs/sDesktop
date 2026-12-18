@@ -260,6 +260,9 @@ pui_Node *pui_NodeCreate(
     context->nodes++;
     exec->last = n;
 
+    //the next render has to calculate the new geometry
+    context->laidOut = 0;
+
     return n;
 }
 

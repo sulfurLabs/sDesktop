@@ -15,6 +15,7 @@
 
 //the command implementations live in functions/
 #include "parser/context.h"
+#include "parser/source.h"
 #include "functions/container.h"
 #include "functions/button.h"
 #include "functions/label.h"
@@ -161,6 +162,18 @@ int pui_IsPropertyCall(const pui_Ast *ast)
     return cmd && cmd->type == PUI_CMD_PROPERTY;
 }
 
+//OnClick/OnHover keep their original ast
+static int IsRetainedCall(const pui_Ast *ast)
+{
+    pui_Cmd *cmd;
+
+    if (!ast || ast->kind != PUI_AST_CALL) return 0;
+
+    cmd = pui_Find(ast->text);
+
+    return cmd && cmd->block == PUI_BLOCK_RETAIN;
+}
+
 static int ResolveArgs(pui_Call *call)
 {
     pui_Resolve resolve;
@@ -219,6 +232,8 @@ static int PrepareElement(pui_Call *call, pui_Element *element)
 
     for (int i = 0; i < ast->argCount; i++)
     {
+        if (IsRetainedCall(ast->args[i])) continue;
+
         if (pui_IsPropertyCall(ast->args[i]))
         {
             pui_Dispatch(call->exec, ast->args[i], element);
@@ -249,6 +264,7 @@ static int PrepareElement(pui_Call *call, pui_Element *element)
 
     for (int i = 0; i < ast->argCount; i++)
     {
+        if (IsRetainedCall(ast->args[i])) continue;
         if (pui_IsPropertyCall(ast->args[i])) continue;
 
         if (!pui_ValueResolve(&resolve, ast->args[i], &call->args[at]))
@@ -358,6 +374,10 @@ int pui_Dispatch(
     {
         //the handler needs the raw ast no resolved values
     }
+    else if (cmd->block == PUI_BLOCK_RETAIN)
+    {
+        //the action keeps the raw ast and runs later
+    }
     else
     {
         if (!ResolveArgs(&call))
@@ -383,6 +403,23 @@ int pui_Dispatch(
             ast->line,
             ast->text
         );
+    }
+
+    //those belong to element node
+    if (ok && cmd->type == PUI_CMD_ELEMENT && call.node)
+    {
+        pui_ExecContext child = *exec;
+
+        //retained calls
+        child.parent = call.node;
+        child.last = call.node;
+
+        for (int i = 0; i < ast->argCount; i++)
+        {
+            if (!IsRetainedCall(ast->args[i])) continue;
+
+            pui_Dispatch(&child, ast->args[i], NULL);
+        }
     }
 
     //element blokc runs when the element exists
@@ -412,6 +449,32 @@ int pui_Dispatch(
     exec->line = oldLine;
 
     FreeCall(&call);
+
+    return ok;
+}
+
+int pui_RunAction(pui_Context *context, const pui_Ast *action)
+{
+    pui_Document *doc = pui_DocumentCurrent();
+    pui_ExecContext exec;
+    int ok = 1;
+
+    if (!context || !context->root || !action || !doc) return 0;
+
+    pui_ExecContextInit(&exec);
+
+    exec.context = context;
+    exec.document = doc;
+    exec.parent = context->root;
+    exec.last = context->root;
+    exec.mode = PUI_EXEC_DEFERRED;
+    exec.file = action->file;
+    exec.line = action->line;
+
+    for (int i = 0; i < action->argCount; i++)
+    {
+        if (!pui_Dispatch(&exec, action->args[i], NULL)) ok = 0;
+    }
 
     return ok;
 }

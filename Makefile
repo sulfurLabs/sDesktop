@@ -74,7 +74,7 @@ dirs:
 	mkdir -p build/shortcuts
 	mkdir -p build/ipc
 
-run:
+run: build/sDesktop.elf
 	@echo "running OS..."
 	cd $(OS_PATH) && make run
 
@@ -133,6 +133,10 @@ clean:
 		build/ipc/*.o \
 		build/sDesktop.elf \
 		build/sDesktop.cpio
+	rm -f \
+		$(OS_DSK_PATH)rdh/user_id/extend/sDesktop.cpio \
+		$(ROOTFS_PATH)sDesktop.elf
+
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
 	@if [ -f libdesktop/Makefile ]; then $(MAKE) -C libdesktop clean; fi
 	@if [ -f tools/ipc/Makefile ]; then $(MAKE) -C tools/ipc clean; fi

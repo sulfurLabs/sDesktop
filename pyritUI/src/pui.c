@@ -339,20 +339,20 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
     pui_Node *prev;
     pui_Node *pressed;
 
-    if (!name || !event) return 0;
+    if (!name || !event) return PUI_INPUT_IGNORED;
 
     c = pui_ContextFind(name);
-    if (!c) return 0;
+    if (!c) return PUI_INPUT_IGNORED;
 
     //no render yet
-    if (!c->laidOut) return 0;
+    if (!c->laidOut) return PUI_INPUT_IGNORED;
 
     if (event->type == PUI_INPUT_POINTER_MOVE)
     {
         hit = InputFindButton(c, event->x, event->y);
         prev = c->hovered;
 
-        if (hit == prev) return 1;
+        if (hit == prev) return PUI_INPUT_HANDLED;
 
         c->hovered = hit;
 
@@ -365,17 +365,17 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
             c->input.OnHover(hit->id, 1, c->input.user);
         }
 
-        return 1;
+        return PUI_INPUT_HANDLED;
     }
     if (event->type == PUI_INPUT_POINTER_BUTTON)
     {
         //other buttons dont do anything
-        if (event->button != PUI_INPUT_BUTTON_LEFT) return 1;
+        if (event->button != PUI_INPUT_BUTTON_LEFT) return PUI_INPUT_HANDLED;
 
         if (event->pressed)
         {
             c->pressed = InputFindButton(c, event->x, event->y);
-            return 1;
+            return PUI_INPUT_HANDLED;
         }
 
         pressed = c->pressed;
@@ -383,12 +383,30 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
         c->pressed = NULL;
 
         //only the release on the same button counts
-        if (pressed && pressed == hit && c->input.OnClick)
+        if (pressed && pressed == hit)
         {
-            c->input.OnClick(hit->id, c->input.user);
+            char id[PUI_ID_MAX];
+            const pui_Ast *action = hit->onClick;
+            int redraw;
+
+            //we need to keep a copy because the action
+            // changes the tree
+            snprintf(id, sizeof(id), "%s", hit->id);
+
+            if (action) pui_RunAction(c, action);
+
+            //invalidates layout
+            redraw = !c->laidOut;
+
+            if (c->input.OnClick)
+            {
+                c->input.OnClick(id, c->input.user);
+            }
+
+            return redraw ? PUI_INPUT_REDRAW : PUI_INPUT_HANDLED;
         }
 
-        return 1;
+        return PUI_INPUT_HANDLED;
     }
 
     return 0;

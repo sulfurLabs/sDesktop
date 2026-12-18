@@ -85,6 +85,20 @@ void PyritUIDesktopSync(compositor_t *comp)
     }
 }
 
+void PyritUIDesktopInput(compositor_t *comp, const pui_InputEvent *event)
+{
+    int status;
+
+    if (!comp || !event) return;
+
+    status = pyrit.HandleInput("Desktop", event);
+
+    if (status == PUI_INPUT_REDRAW)
+    {
+        CompDamage(comp, 0, 0, CompWidth(comp), CompHeight(comp));
+    }
+}
+
 void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
 {
     pui_Target target;

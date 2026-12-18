@@ -83,6 +83,8 @@ int pui_Dispatch(
     pui_Element *element
 );
 
+int pui_RunAction(pui_Context *context, const pui_Ast *action);
+
 int pui_IsPropertyCall(const pui_Ast *ast);
 
 #endif

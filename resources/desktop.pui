@@ -56,18 +56,22 @@ SetContext(Desktop)
                 bg(argb(255, 45, 45, 45))
             ),
             OnClick(
-                Container(
-                    width(100px),
-                    height(300px),
-                    position(bottom(50px), left(50px))
-                ){
-                    Label(
-                        "menu",
-                        Style(
-                            align(center)
+                Toggle(
+                    Container(
+                        ID("StartMenu"),
+                        width(300px),
+                        height(200px),
+                        bg(argb(255, 30, 30, 30)),
+                        position(bottom(TaskbarHeight), left(0px)) //so the menu is directly above the taskbar
+                    ){
+                        Label(
+                            "menu",
+                            Style(
+                                align(center)
+                            )
                         )
-                    )
-                }
+                    }
+                )
             )
             Image("/usr/share/applications/terminal.png"),
             Label(

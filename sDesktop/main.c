@@ -258,7 +258,7 @@ int main(void)
                         puiEv.x = cursor.x;
                         puiEv.y = cursor.y;
                     }
-                    pyrit.HandleInput("Desktop", &puiEv);
+                    PyritUIDesktopInput(&comp, &puiEv);
                 }
                 else if (ev.type == EV_MOUSE_BUTTON)
                 {
@@ -275,7 +275,7 @@ int main(void)
                         puiEv.y = cursor.y;
                         puiEv.button = PUI_INPUT_BUTTON_LEFT;
                         puiEv.pressed = ev.value ? 1 : 0;
-                        pyrit.HandleInput("Desktop", &puiEv);
+                        PyritUIDesktopInput(&comp, &puiEv);
                     }
                 }
                 else if (ev.type == EV_KEY)
