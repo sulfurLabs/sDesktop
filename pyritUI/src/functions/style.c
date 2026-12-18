@@ -521,11 +521,10 @@ int pui_Style(pui_Call *call)
 
     for (int i = 0; i < call->ast->argCount; i++)
     {
-        pui_Dispatch(
-            call->exec,
-            call->ast->args[i],
-            call->element
-        );
+        if (!pui_Dispatch(call->exec, call->ast->args[i], call->element))
+        {
+            return 0;
+        }
     }
 
     return 1;

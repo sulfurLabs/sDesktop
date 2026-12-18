@@ -54,9 +54,10 @@ static const pui_Cmd builtins[] =
     { "GetArg",  PUI_CMD_VALUE,   PUI_BLOCK_NONE, pui_Bind,   NULL },
     { "SetArg",  PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_SetArg, NULL },
 
+    { "Toggle",     PUI_CMD_CONTROL, PUI_BLOCK_NONE,   pui_Toggle,     NULL, PUI_ARGS_AST },
     { "SetContext", PUI_CMD_CONTROL, PUI_BLOCK_SCOPE,  pui_SetContext, NULL },
-    { "OnHover",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnHover,    NULL },
-    { "OnClick",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnClick,    NULL },
+    { "OnHover",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnHover,    NULL, PUI_ARGS_AST },
+    { "OnClick",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnClick,    NULL, PUI_ARGS_AST },
 
     { "Import",    PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL },
     { "Include",   PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL },
@@ -236,7 +237,10 @@ static int PrepareElement(pui_Call *call, pui_Element *element)
 
         if (pui_IsPropertyCall(ast->args[i]))
         {
-            pui_Dispatch(call->exec, ast->args[i], element);
+            if (!pui_Dispatch(call->exec, ast->args[i], element))
+            {
+                return 0;
+            }
         }
         else
         {
@@ -369,14 +373,93 @@ int pui_Dispatch(
 
             return 0;
         }
+
+        if (exec->mode == PUI_EXEC_TOGGLE)
+        {
+            pui_Node *parent = exec->parent;
+            pui_Node *found;
+            char full[PUI_ID_MAX];
+
+            //only the root element of this toggle is special
+            exec->mode = PUI_EXEC_DEFERRED;
+
+            if (!parent)
+            {
+                parent = exec->context ? exec->context->root : NULL;
+            }
+
+            if (!exec->context || !parent)
+            {
+                printf(
+                    "pui: %s:%d: '%s' outside of SetContext\n",
+                    ast->file ? ast->file : "",
+                    ast->line,
+                    ast->text
+                );
+
+                exec->file = oldFile;
+                exec->line = oldLine;
+
+                FreeCall(&call);
+
+                return 0;
+            }
+            if (!local.name[0])
+            {
+                printf(
+                    "pui: %s:%d: Toggle '%s' needs an ID\n",
+                    ast->file ? ast->file : "",
+                    ast->line,
+                    ast->text
+                );
+
+                exec->file = oldFile;
+                exec->line = oldLine;
+
+                FreeCall(&call);
+
+                return 0;
+            }
+            if (!pui_NodeId(parent, local.name, full, (int)sizeof(full)))
+            {
+                printf(
+                    "pui: %s:%d: ID '%s' is broken, %s dropped\n",
+                    ast->file ? ast->file : "",
+                    ast->line,
+                    local.name,
+                    ast->text
+                );
+
+                exec->file = oldFile;
+                exec->line = oldLine;
+
+                FreeCall(&call);
+
+                return 0;
+            }
+
+            found = pui_NodeFind(exec->context->root, full);
+
+            if (found)
+            {
+                pui_NodeToggle(exec->context, found);
+
+                exec->file = oldFile;
+                exec->line = oldLine;
+
+                FreeCall(&call);
+
+                return 1;
+            }
+        }
     }
     else if (cmd->type == PUI_CMD_DEFINE)
     {
         //the handler needs the raw ast no resolved values
     }
-    else if (cmd->block == PUI_BLOCK_RETAIN)
+    else if (cmd->args == PUI_ARGS_AST)
     {
-        //the action keeps the raw ast and runs later
+        //the handler keeps the raw ast
     }
     else
     {

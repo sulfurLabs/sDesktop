@@ -276,6 +276,9 @@ static pui_Node *InputButtonList(
     hit = InputButtonList(first->next, x, y, positioned);
     if (hit) return hit;
 
+    //they also dont get any input
+    if (!first->visible) return NULL;
+
     if (positioned != (first->positioned != 0)) return NULL;
 
     return InputButtonNode(first, x, y);

@@ -56,6 +56,7 @@ typedef struct
 struct pui_Ast;
 struct pui_ExecContext;
 struct pui_Element;
+struct pui_Context;
 
 //one element of the ui tree
 typedef struct pui_Node
@@ -64,6 +65,7 @@ typedef struct pui_Node
                              //         (Container,Button,Label,...)
     char id[PUI_ID_MAX]; //the full path for explicit ids
     int explicitId; //id comes from ID() not the cN counter
+    int visible; //toggle hides the node but keeps it
 
     struct pui_Node *parent;
     struct pui_Node *kids; //first child/kid
@@ -113,6 +115,17 @@ pui_Node *pui_NodeCreate(
 );
 
 pui_Node *pui_NodeRoot(void);
+
+int pui_NodeId(
+    const pui_Node *parent,
+    const char *local,
+    char *out,
+    int max
+);
+
+pui_Node *pui_NodeFind(const pui_Node *first, const char *id);
+
+int pui_NodeToggle(struct pui_Context *context, pui_Node *node);
 
 //void pui_NodeUse(pui_Node *n);
 void pui_NodeFree(pui_Node *n);

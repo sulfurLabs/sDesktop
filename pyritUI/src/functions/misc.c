@@ -138,6 +138,65 @@ int pui_SetArg(pui_Call *call)
     return pui_ContextPropertySetDefault(c, local, value);
 }
 
+//Toggle(...)
+int pui_Toggle(pui_Call *call)
+{
+    pui_ExecContext exec;
+    const pui_Ast *expr;
+    pui_Cmd *cmd;
+
+    if (!call || !call->ast || !call->exec || !call->context) return 0;
+    if (!call->context->root) return 0;
+
+    if (call->ast->argCount != 1)
+    {
+        printf(
+            "pui: %s:%d: Toggle needs 1 element\n",
+            call->ast->file ? call->ast->file : "",
+            call->ast->line
+        );
+
+        return 0;
+    }
+
+    expr = call->ast->args[0];
+
+    if (!expr || expr->kind != PUI_AST_CALL)
+    {
+        printf(
+            "pui: %s:%d: Toggle needs a element call\n",
+            call->ast->file ? call->ast->file : "",
+            call->ast->line
+        );
+
+        return 0;
+    }
+
+    cmd = pui_Find(expr->text);
+
+    if (!cmd || cmd->type != PUI_CMD_ELEMENT)
+    {
+        printf(
+            "pui: %s:%d: Toggle '%s' is not a element\n",
+            call->ast->file ? call->ast->file : "",
+            call->ast->line,
+            expr->text ? expr->text : ""
+        );
+
+        return 0;
+    }
+
+    exec = *call->exec;
+    exec.context = call->context;
+    exec.parent = call->context->root;
+    exec.last = call->context->root;
+    exec.mode = PUI_EXEC_TOGGLE;
+    exec.file = call->ast->file;
+    exec.line = call->ast->line;
+
+    return pui_Dispatch(&exec, expr, NULL);
+}
+
 //only remembers the block but runs later
 static int Retain(pui_Call *call, int hover)
 {

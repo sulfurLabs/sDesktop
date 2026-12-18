@@ -67,7 +67,7 @@ static int IdOk(const char *id)
 
     return 1;
 }
-
+/*
 static int IdTaken(const pui_Node *n, const char *id)
 {
     for (; n; n = n->next)
@@ -77,7 +77,7 @@ static int IdTaken(const pui_Node *n, const char *id)
     }
 
     return 0;
-}
+}*/
 
 //Desktop + TaskbarStart => Desktop.TaskbarStart
 static int FullId(const pui_Node *parent, const char *local, char *out, int max)
@@ -95,6 +95,62 @@ static int FullId(const pui_Node *parent, const char *local, char *out, int max)
     }
 
     if (n < 0 || n >= max) return 0;
+
+    return 1;
+}
+
+int pui_NodeId(
+    const pui_Node *parent,
+    const char *local,
+    char *out,
+    int max
+){
+    if (!parent || !local || !out) return 0;
+    if (!IdOk(local)) return 0;
+
+    return FullId(parent, local, out, max);
+}
+
+pui_Node *pui_NodeFind(const pui_Node *n, const char *id)
+{
+    if (!id) return NULL;
+
+    for (; n; n = n->next)
+    {
+        if (n->explicitId && !strcmp(n->id, id)) return (pui_Node *)n;
+
+        pui_Node *found = pui_NodeFind(n->kids, id);
+
+        if (found) return found;
+    }
+
+    return NULL;
+}
+
+//node inside this hidden root
+static int NodeInside(const pui_Node *node, const pui_Node *root)
+{
+    for (; node; node = node->parent)
+    {
+        if (node == root) return 1;
+    }
+
+    return 0;
+}
+
+int pui_NodeToggle(struct pui_Context *context, pui_Node *node)
+{
+    if (!context || !node) return 0;
+
+    node->visible = !node->visible;
+
+    if (!node->visible)
+    {
+        if (NodeInside(context->hovered, node)) context->hovered = NULL;
+        if (NodeInside(context->pressed, node)) context->pressed = NULL;
+    }
+
+    context->laidOut = 0;
 
     return 1;
 }
@@ -164,7 +220,7 @@ pui_Node *pui_NodeCreate(
 
             return NULL;
         }
-        if (IdTaken(context->root, full))
+        if (pui_NodeFind(context->root, full))
         {
             printf(
                 "pui: %s:%d: ID '%s' already exists, %s dropped\n",
@@ -192,6 +248,8 @@ pui_Node *pui_NodeCreate(
     }
 
     memset(n, 0, sizeof(pui_Node));
+
+    n->visible = 1;
 
     snprintf(
         n->type,
@@ -277,6 +335,9 @@ pui_Node *pui_NodeRoot(void)
     }
 
     memset(n, 0, sizeof(pui_Node));
+
+    n->visible = 1;
+
     snprintf(
         n->type,
         sizeof(n->type),

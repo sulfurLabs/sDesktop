@@ -35,7 +35,7 @@ static void DesktopOnClick(const char *id, void *user)
 
     if (!id || strcmp(id, "Desktop.Taskbar.StartButton") != 0) return;
 
-    Log("pressed the button yay");
+    Log("> pressed the button yay");
 
     if (comp)
     {

@@ -46,6 +46,7 @@ typedef struct pui_Element
 //no global parse
 #define PUI_EXEC_LOAD 0
 #define PUI_EXEC_DEFERRED 1
+#define PUI_EXEC_TOGGLE 2 //first element is toggled by its id
 
 typedef struct pui_ExecContext
 {

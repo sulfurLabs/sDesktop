@@ -372,6 +372,9 @@ static void RenderChildren(
 
     for (n = first; n; n = n->next)
     {
+        //they should never take space if they arent even visible
+        if (!n->visible) continue;
+
         //they come later
         if (n->anchorBottom || n->positioned) continue;
 
@@ -423,6 +426,8 @@ static void RenderChildren(
     for (n = first; n; n = n->next)
     {
         pui_Rect rect;
+
+        if (!n->visible) continue;
 
         //render afterwards
         if (n->positioned) continue;
@@ -522,6 +527,7 @@ static void RenderChildren(
     {
         pui_Rect rect;
 
+        if (!n->visible) continue;
         if (!n->positioned) continue;
 
         if (n->w.unit != PUI_SIZE_FILL)
@@ -577,6 +583,8 @@ static void RenderNode(
     int padBottom;
     int padLeft;
     unsigned int prevFg = l->fg;
+
+    if (!n->visible) return;
 
     //keeps for input
     n->rect = rect;

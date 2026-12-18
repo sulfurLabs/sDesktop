@@ -29,7 +29,7 @@ typedef struct
     int failed;
 } pui_Parser;
 
-static pui_Ast *ParseStatement(pui_Parser *p, int depth);
+static pui_Ast *ParseStatement(pui_Parser *p);
 
 static void PNext(pui_Parser *p)
 {
@@ -201,7 +201,7 @@ static pui_Ast *ParseExpr(pui_Parser *p, int depth)
                     break;
                 }
 
-                pui_Ast *stmt = ParseStatement(p, depth + 1);
+                pui_Ast *stmt = ParseStatement(p);
 
                 if (!stmt)
                 {
@@ -218,7 +218,7 @@ static pui_Ast *ParseExpr(pui_Parser *p, int depth)
     }
 }
 
-static pui_Ast *ParseStatement(pui_Parser *p, int depth)
+static pui_Ast *ParseStatement(pui_Parser *p)
 {
     int line = p->tok.line;
     int column = p->tok.column;
@@ -290,7 +290,8 @@ static pui_Ast *ParseStatement(pui_Parser *p, int depth)
                     break;
                 }
 
-                pui_Ast *arg = ParseExpr(p, depth + 1);
+                //blocks dont use the nested arg limit
+                pui_Ast *arg = ParseExpr(p, 1);
 
                 if (!arg)
                 {
@@ -317,7 +318,7 @@ static pui_Ast *ParseStatement(pui_Parser *p, int depth)
                 p->tok.type != PUI_TOK_COMMA &&
                 p->tok.type != PUI_TOK_SEMI
             ){
-                pui_Ast *arg = ParseExpr(p, depth + 1);
+                pui_Ast *arg = ParseExpr(p, 1);
 
                 if (!arg)
                 {
@@ -356,7 +357,7 @@ static pui_Ast *ParseStatement(pui_Parser *p, int depth)
                     break;
                 }
 
-                pui_Ast *stmt = ParseStatement(p, depth + 1);
+                pui_Ast *stmt = ParseStatement(p);
 
                 if (!stmt)
                 {
@@ -416,7 +417,7 @@ pui_Ast **pui_ParseSource(const char *file, const char *text, int *count)
 
         if (p.tok.type == PUI_TOK_EOF) break;
 
-        pui_Ast *stmt = ParseStatement(&p, 0);
+        pui_Ast *stmt = ParseStatement(&p);
 
         if (!stmt)
         {

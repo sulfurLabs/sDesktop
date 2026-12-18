@@ -30,6 +30,10 @@
 #define PUI_BLOCK_SCOPE  1 //runs as a nested scope
 #define PUI_BLOCK_RETAIN 2 //stays on the node for later
 
+//how a command gets its arguments
+#define PUI_ARGS_VALUES  0 //resolved to pui_Value first
+#define PUI_ARGS_AST     1 //handler gets the original ast
+
 typedef struct pui_Call pui_Call;
 
 typedef int (*pui_Function)(pui_Call *call);
@@ -43,6 +47,7 @@ typedef struct
 
     pui_Function fn;
     void *user;
+    int args;
 } pui_Cmd;
 
 struct pui_Call

@@ -15,6 +15,7 @@ struct pui_Call;
 int pui_Define(struct pui_Call *call);
 int pui_Bind(struct pui_Call *call);
 int pui_SetArg(struct pui_Call *call);
+int pui_Toggle(struct pui_Call *call);
 int pui_OnHover(struct pui_Call *call);
 int pui_OnClick(struct pui_Call *call);
 int pui_Noop(struct pui_Call *call);
