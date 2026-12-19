@@ -340,8 +340,17 @@ void DrawMouse(compositor_t *comp, const cursor_t *c)
     const unsigned int *tex;
     int w = CUR_NORMAL_W;
     int h = CUR_NORMAL_H;
+    int hotx = 0;
+    int hoty = 0;
+    int x;
+    int y;
 
     tex = CursorGetTexture(c, &w, &h);
+    CursorGetHotspot(c, &hotx, &hoty);
+
+    //the mouse position is the hotspot
+    x = c->x - hotx;
+    y = c->y - hoty;
 
     //draw the texture pixel per pixel
     //0x00000000 is transparent so we skip it
@@ -350,7 +359,7 @@ void DrawMouse(compositor_t *comp, const cursor_t *c)
         for (int px = 0; px < w; px++)
         {
             unsigned int color = tex[py * w + px];
-            if (color != 0x00000000u) putPixel(comp, c->x + px, c->y + py, color);
+            if (color != 0x00000000u) putPixel(comp, x + px, y + py, color);
         }
     }
 }

@@ -35,6 +35,9 @@ static const unsigned int NormalCursor[12 * 16] =
     B,B,T,T,T,T,T,T,T,T,T,T,
 };
 
+#define CUR_NORMAL_OFFSET_X 0
+#define CUR_NORMAL_OFFSET_Y 0
+
 static const unsigned int HresizeCursor[16 * 16] =
 {
 	T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,
@@ -55,6 +58,9 @@ static const unsigned int HresizeCursor[16 * 16] =
 	T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,
 };
 
+#define CUR_HRESIZE_OFFSET_X 8
+#define CUR_HRESIZE_OFFSET_Y 8
+
 static const unsigned int VresizeCursor[16 * 16] =
 {
 	T,T,T,T,T,T,T,B,B,T,T,T,T,T,T,T,
@@ -74,6 +80,9 @@ static const unsigned int VresizeCursor[16 * 16] =
 	T,T,T,T,T,T,B,W,W,B,T,T,T,T,T,T,
 	T,T,T,T,T,T,T,B,B,T,T,T,T,T,T,T,
 };
+
+#define CUR_VRESIZE_OFFSET_X 8
+#define CUR_VRESIZE_OFFSET_Y 8
 
 static const unsigned int TLBRresizeCursor[16 * 16] =
 {
@@ -96,6 +105,9 @@ static const unsigned int TLBRresizeCursor[16 * 16] =
 
 };
 
+#define CUR_TLBRRESIZE_OFFSET_X 8
+#define CUR_TLBRRESIZE_OFFSET_Y 8
+
 static const unsigned int TRBLresizeCursor[16 * 16] =
 {
 	T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,
@@ -115,6 +127,9 @@ static const unsigned int TRBLresizeCursor[16 * 16] =
 	T,B,B,B,B,B,B,B,B,B,B,T,T,T,T,T,
 	T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,T,
 };
+
+#define CUR_TRBLRESIZE_OFFSET_X 8
+#define CUR_TRBLRESIZE_OFFSET_Y 8
 
 #undef T
 #undef B

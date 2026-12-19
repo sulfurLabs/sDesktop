@@ -317,6 +317,7 @@ static int WMResizeDirection(window_t *win, int x, int y)
     int right;
     int top;
     int bottom;
+    int border;
     int dir = WM_RESIZE_NONE;
 
     if (!win) return WM_RESIZE_NONE;
@@ -324,10 +325,21 @@ static int WMResizeDirection(window_t *win, int x, int y)
     if (x < win->x || x >= win->x + win->outer_width) return WM_RESIZE_NONE;
     if (y < win->y || y >= win->y + win->outer_height) return WM_RESIZE_NONE;
 
-    left = x < win->x + WM_RESIZE_BORDER;
-    right = x >= win->x + win->outer_width - WM_RESIZE_BORDER;
-    top = y < win->y + WM_RESIZE_BORDER;
-    bottom = y >= win->y + win->outer_height - WM_RESIZE_BORDER;
+    border = win->inset_left;
+    if (border > WM_RESIZE_BORDER) border = WM_RESIZE_BORDER;
+    left = x < win->x + border;
+
+    border = win->inset_right;
+    if (border > WM_RESIZE_BORDER) border = WM_RESIZE_BORDER;
+    right = x >= win->x + win->outer_width - border;
+
+    border = win->inset_top;
+    if (border > WM_RESIZE_BORDER) border = WM_RESIZE_BORDER;
+    top = y < win->y + border;
+
+    border = win->inset_bottom;
+    if (border > WM_RESIZE_BORDER) border = WM_RESIZE_BORDER;
+    bottom = y >= win->y + win->outer_height - border;
 
     //keeps the nearest ones
     // cuz small windows overlap
@@ -398,6 +410,8 @@ static void WMUpdateCursor(wm_t *wm, int mx, int my)
 {
     int dir;
     int type;
+    int hotx;
+    int hoty;
 
     if (!wm || !wm->cursor) return;
 
@@ -408,10 +422,11 @@ static void WMUpdateCursor(wm_t *wm, int mx, int my)
 
     if (wm->comp)
     {
+        CursorGetHotspot(wm->cursor, &hotx, &hoty);
         CompDamage(
             wm->comp,
-            wm->cursor->x,
-            wm->cursor->y,
+            wm->cursor->x - hotx,
+            wm->cursor->y - hoty,
             wm->cursor->w,
             wm->cursor->h
         );
@@ -421,10 +436,11 @@ static void WMUpdateCursor(wm_t *wm, int mx, int my)
 
     if (wm->comp)
     {
+        CursorGetHotspot(wm->cursor, &hotx, &hoty);
         CompDamage(
             wm->comp,
-            wm->cursor->x,
-            wm->cursor->y,
+            wm->cursor->x - hotx,
+            wm->cursor->y - hoty,
             wm->cursor->w,
             wm->cursor->h
         );

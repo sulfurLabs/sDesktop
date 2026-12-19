@@ -47,6 +47,37 @@ const unsigned int *CursorGetTexture(const cursor_t *c, int *w, int *h)
     }
 }
 
+void CursorGetHotspot(const cursor_t *c, int *x, int *y)
+{
+    int type = c ? c->type : CUR_NORMAL;
+
+    if (type == CUR_HRESIZE)
+    {
+        if (x) *x = CUR_HRESIZE_OFFSET_X;
+        if (y) *y = CUR_HRESIZE_OFFSET_Y;
+    }
+    else if (type == CUR_VRESIZE)
+    {
+        if (x) *x = CUR_VRESIZE_OFFSET_X;
+        if (y) *y = CUR_VRESIZE_OFFSET_Y;
+    }
+    else if (type == CUR_TLBRRESIZE)
+    {
+        if (x) *x = CUR_TLBRRESIZE_OFFSET_X;
+        if (y) *y = CUR_TLBRRESIZE_OFFSET_Y;
+    }
+    else if (type == CUR_TRBLRESIZE)
+    {
+        if (x) *x = CUR_TRBLRESIZE_OFFSET_X;
+        if (y) *y = CUR_TRBLRESIZE_OFFSET_Y;
+    }
+    else
+    {
+        if (x) *x = CUR_NORMAL_OFFSET_X;
+        if (y) *y = CUR_NORMAL_OFFSET_Y;
+    }
+}
+
 void MouseSetCursor(cursor_t *c, int type)
 {
     c->type = type;

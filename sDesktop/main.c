@@ -232,8 +232,18 @@ int main(void)
             {
                 if (ev.type == EV_MOUSE_MOVE)
                 {
+                    int hotx;
+                    int hoty;
+
                     //the old cursor pos needs a redraw too
-                    CompDamage(&comp, cursor.x, cursor.y, cursor.w, cursor.h);
+                    CursorGetHotspot(&cursor, &hotx, &hoty);
+                    CompDamage(
+                        &comp,
+                        cursor.x - hotx,
+                        cursor.y - hoty,
+                        cursor.w,
+                        cursor.h
+                    );
 
                     CursorMove(
                         &cursor,
@@ -243,7 +253,13 @@ int main(void)
                         CompHeight(&comp)
                     );
 
-                    CompDamage(&comp, cursor.x, cursor.y, cursor.w, cursor.h);
+                    CompDamage(
+                        &comp,
+                        cursor.x - hotx,
+                        cursor.y - hoty,
+                        cursor.w,
+                        cursor.h
+                    );
                     WMHandleInput(&wm, &ev, cursor.x, cursor.y);
 
                     pui_InputEvent puiEv = { 0 };
