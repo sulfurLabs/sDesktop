@@ -25,27 +25,30 @@
 
 static const pui_Cmd builtins[] =
 {
+    //main elements
     { "Container", PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Container, NULL },
     { "Button",    PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Button,    NULL },
     { "Label",     PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Label,     NULL },
     { "Text",      PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Text,      NULL },
     { "Image",     PUI_CMD_ELEMENT,  PUI_BLOCK_NONE,   pui_Quiet,     NULL },
 
-    { "Style",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE,   pui_Style,     NULL },
+    //style functions
+    { "Style",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE,   pui_Style,      NULL, PUI_ARGS_AST },
+    { "StyleHover", PUI_CMD_PROPERTY, PUI_BLOCK_NONE,   pui_StyleHover, NULL, PUI_ARGS_AST },
 
     //style properties
     { "Name",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Name,     NULL },
     { "ID",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Name,     NULL },
-    { "width",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Width,    NULL },
-    { "height",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Height,   NULL },
-    { "padding",   PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Padding,  NULL },
-    { "bg",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Bg,       NULL },
-    { "fg",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Fg,       NULL },
-    { "font",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Font,     NULL },
-    { "anchor",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Anchor,   NULL },
-    { "align",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Align,    NULL },
-    { "position",  PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Position, NULL },
-    { "layout",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Layout,   NULL },
+    { "width",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Width,    NULL, 0, PUI_STYLE_WIDTH    },
+    { "height",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Height,   NULL, 0, PUI_STYLE_HEIGHT   },
+    { "padding",   PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Padding,  NULL, 0, PUI_STYLE_PADDING  },
+    { "bg",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Bg,       NULL, 0, PUI_STYLE_BG       },
+    { "fg",        PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Fg,       NULL, 0, PUI_STYLE_FG       },
+    { "font",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Font,     NULL, 0, PUI_STYLE_FONT     },
+    { "anchor",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Anchor,   NULL, 0, PUI_STYLE_ANCHOR   },
+    { "align",     PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Align,    NULL, 0, PUI_STYLE_ALIGN    },
+    { "position",  PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Position, NULL, 0, PUI_STYLE_POSITION },
+    { "layout",    PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Layout,   NULL, 0, PUI_STYLE_LAYOUT   },
     { "icon",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Quiet,    NULL },
 
     //values/defines
@@ -74,6 +77,65 @@ static const pui_Cmd builtins[] =
 static pui_Cmd registry[PUI_FUNCTIONS_MAX];
 static int registryCount;
 
+//styles every element can use
+#define PUI_STYLE_BOX   ( \
+    PUI_STYLE_WIDTH     | \
+    PUI_STYLE_HEIGHT    | \
+    PUI_STYLE_PADDING   | \
+    PUI_STYLE_BG        | \
+    PUI_STYLE_FG        | \
+    PUI_STYLE_FONT      | \
+    PUI_STYLE_ANCHOR    | \
+    PUI_STYLE_ALIGN     | \
+    PUI_STYLE_POSITION    \
+)
+
+typedef struct
+{
+    const char *name;
+    unsigned int styles;
+    unsigned int caps;
+} pui_ElementInfo;
+
+//this list tells what every element can do
+// and which styles it allows
+static const pui_ElementInfo elementInfo[] =
+{
+    { "Container", PUI_STYLE_BOX | PUI_STYLE_LAYOUT, 0 },
+    { "Button",    PUI_STYLE_BOX | PUI_STYLE_LAYOUT, PUI_CAP_CLICK | PUI_CAP_FIXED_WIDTH },
+    { "Label",     PUI_STYLE_BOX, PUI_CAP_LABEL },
+    { "Text",      PUI_STYLE_BOX, PUI_CAP_LABEL | PUI_CAP_WRAP },
+    { "Image",     0, 0 }, //cuz we dont have images yet
+};
+
+static const pui_ElementInfo *ElementInfoFor(const char *name)
+{
+    if (!name) return NULL;
+
+    for (size_t i = 0; i < sizeof(elementInfo) / sizeof(elementInfo[0]); i++)
+    {
+        if (strcmp(elementInfo[i].name, name) == 0)
+        {
+            return &elementInfo[i];
+        }
+    }
+
+    return NULL;
+}
+
+static void ApplyElementInfo(pui_Cmd *cmd)
+{
+    const pui_ElementInfo *info;
+
+    if (!cmd || cmd->type != PUI_CMD_ELEMENT) return;
+
+    info = ElementInfoFor(cmd->name);
+    if (!info) return;
+
+    cmd->styles = info->styles;
+    cmd->caps = info->caps;
+}
+
 int pui_Init(void)
 {
     registryCount = 0;
@@ -84,6 +146,11 @@ int pui_Init(void)
         if (registryCount >= PUI_FUNCTIONS_MAX) break;
 
         registry[registryCount++] = builtins[i];
+    }
+
+    for (int i = 0; i < registryCount; i++)
+    {
+        ApplyElementInfo(&registry[i]);
     }
 
     return 1;
@@ -129,6 +196,13 @@ int pui_RegisterFunction(
     cmd->block = block;
     cmd->fn = fn;
     cmd->user = user;
+
+    if (type == PUI_CMD_ELEMENT)
+    {
+        cmd->styles = 0;
+        cmd->caps = 0;
+        ApplyElementInfo(cmd);
+    }
 
     return 1;
 }
@@ -248,6 +322,17 @@ static int PrepareElement(pui_Call *call, pui_Element *element)
         }
     }
 
+    if (element->hover && !element->hasStyle)
+    {
+        printf(
+            "pui: %s:%d: StyleHover needs Style before itself\n",
+            ast->file ? ast->file : "",
+            ast->line
+        );
+
+        return 0;
+    }
+
     if (values == 0) return 1;
 
     call->args = calloc((size_t)values, sizeof(pui_Value));
@@ -346,6 +431,12 @@ int pui_Dispatch(
         return 0;
     }
 
+    //known style prop that this element cant use
+    if (cmd->style && element && !(element->styles & cmd->style))
+    {
+        return 1;
+    }
+
     memset(&call, 0, sizeof(pui_Call));
     pui_ValueInit(&call.result);
 
@@ -353,6 +444,7 @@ int pui_Dispatch(
     call.context = exec->context;
     call.ast = ast;
     call.user = cmd->user;
+    call.element = element;
 
     oldFile = exec->file;
     oldLine = exec->line;
@@ -363,12 +455,15 @@ int pui_Dispatch(
     if (cmd->type == PUI_CMD_ELEMENT)
     {
         pui_ElementInit(&local);
+        local.styles = cmd->styles;
+        local.caps = cmd->caps;
 
         if (!PrepareElement(&call, &local))
         {
             exec->file = oldFile;
             exec->line = oldLine;
 
+            pui_ElementFree(&local);
             FreeCall(&call);
 
             return 0;
@@ -400,6 +495,7 @@ int pui_Dispatch(
                 exec->file = oldFile;
                 exec->line = oldLine;
 
+                pui_ElementFree(&local);
                 FreeCall(&call);
 
                 return 0;
@@ -416,6 +512,7 @@ int pui_Dispatch(
                 exec->file = oldFile;
                 exec->line = oldLine;
 
+                pui_ElementFree(&local);
                 FreeCall(&call);
 
                 return 0;
@@ -433,6 +530,7 @@ int pui_Dispatch(
                 exec->file = oldFile;
                 exec->line = oldLine;
 
+                pui_ElementFree(&local);
                 FreeCall(&call);
 
                 return 0;
@@ -447,6 +545,7 @@ int pui_Dispatch(
                 exec->file = oldFile;
                 exec->line = oldLine;
 
+                pui_ElementFree(&local);
                 FreeCall(&call);
 
                 return 1;
@@ -473,7 +572,7 @@ int pui_Dispatch(
             return 0;
         }
 
-        call.element = element;
+        //call.element = element;
     }
 
     ok = cmd->fn ? cmd->fn(&call) : 0;
@@ -530,6 +629,8 @@ int pui_Dispatch(
 
     exec->file = oldFile;
     exec->line = oldLine;
+
+    if (cmd->type == PUI_CMD_ELEMENT) pui_ElementFree(&local);
 
     FreeCall(&call);
 

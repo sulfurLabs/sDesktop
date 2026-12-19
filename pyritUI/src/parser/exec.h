@@ -41,6 +41,13 @@ typedef struct pui_Element
 
     int hasFont;
     char font[PUI_PATH_MAX];
+
+    unsigned int styles; //style support
+    unsigned int caps; //other flags
+    unsigned int styleSet; //what this builder has
+    int hasStyle;
+
+    struct pui_Element *hover; //sparse hover layer
 } pui_Element;
 
 //no global parse
@@ -63,5 +70,7 @@ typedef struct pui_ExecContext
 
 void pui_ExecContextInit(pui_ExecContext *e);
 void pui_ElementInit(pui_Element *e);
+pui_Element *pui_ElementCopy(const pui_Element *e);
+void pui_ElementFree(pui_Element *e);
 
 #endif

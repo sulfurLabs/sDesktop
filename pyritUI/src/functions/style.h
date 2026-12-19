@@ -24,5 +24,6 @@ int pui_Anchor(struct pui_Call *call);
 int pui_Align(struct pui_Call *call);
 int pui_Position(struct pui_Call *call);
 int pui_Style(struct pui_Call *call);
+int pui_StyleHover(struct pui_Call *call);
 
 #endif

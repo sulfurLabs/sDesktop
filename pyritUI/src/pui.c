@@ -260,57 +260,96 @@ static int InputNodeHasPoint(const pui_Node *n, int x, int y)
     return InputRectHasPoint(n->clip, x, y);
 }
 
-static pui_Node *InputButtonNode(pui_Node *n, int x, int y);
-
-static pui_Node *InputButtonList(
+static pui_Node *InputList(
     pui_Node *first,
     int x,
     int y,
-    int positioned
+    int positioned,
+    int click
+);
+
+static pui_Node *InputNode(
+    pui_Node *n,
+    int x,
+    int y,
+    int click
+){
+    pui_Node *hit;
+
+    //kids r drawn over the node
+    hit = InputList(n->kids, x, y, 1, click);
+    if (hit) return hit;
+
+    hit = InputList(n->kids, x, y, 0, click);
+    if (hit) return hit;
+
+    if (click && !(n->caps & PUI_CAP_CLICK)) return NULL;
+    if (!InputNodeHasPoint(n, x, y)) return NULL;
+
+    return n;
+}
+
+static pui_Node *InputList(
+    pui_Node *first,
+    int x,
+    int y,
+    int positioned,
+    int click
 ){
     pui_Node *hit;
 
     if (!first) return NULL;
 
     //last drawn is first
-    hit = InputButtonList(first->next, x, y, positioned);
+    hit = InputList(first->next, x, y, positioned, click);
     if (hit) return hit;
 
     //they also dont get any input
     if (!first->visible) return NULL;
 
-    if (positioned != (first->positioned != 0)) return NULL;
+    if ((pui_NodePositioned(first) != 0) != (positioned != 0)) return NULL;
 
-    return InputButtonNode(first, x, y);
+    return InputNode(first, x, y, click);
 }
 
-static pui_Node *InputButtonNode(pui_Node *n, int x, int y)
-{
-    pui_Node *hit;
-
-    //kids r drawn over the node
-    hit = InputButtonList(n->kids, x, y, 1);
-    if (hit) return hit;
-
-    hit = InputButtonList(n->kids, x, y, 0);
-    if (hit) return hit;
-
-    if (strcmp(n->type, "Button") != 0) return NULL;
-    if (!InputNodeHasPoint(n, x, y)) return NULL;
-
-    return n;
-}
-
-static pui_Node *InputFindButton(pui_Context *c, int x, int y)
-{
+static pui_Node *InputFindNode(
+    pui_Context *c,
+    int x,
+    int y,
+    int click
+){
     pui_Node *hit;
 
     if (!c || !c->laidOut || !c->root) return NULL;
 
-    hit = InputButtonList(c->root->kids, x, y, 1);
+    hit = InputList(c->root->kids, x, y, 1, click);
     if (hit) return hit;
 
-    return InputButtonList(c->root->kids, x, y, 0);
+    return InputList(c->root->kids, x, y, 0, click);
+}
+
+static int NodeOnPath(const pui_Node *n, const pui_Node *want)
+{
+    for (; n; n = n->parent)
+    {
+        if (n == want) return 1;
+    }
+
+    return 0;
+}
+
+static void HoverStyleBits(
+    const pui_Node *n,
+    int *redraw,
+    int *geometry
+){
+    unsigned int bits = pui_NodeHoverStyle(n);
+
+    if (!bits) return;
+
+    *redraw = 1;
+
+    if (bits & PUI_STYLE_GEOMETRY) *geometry = 1;
 }
 
 int pui_SetInput(const char *name, const pui_Input *input)
@@ -327,6 +366,8 @@ int pui_SetInput(const char *name, const pui_Input *input)
         c->hovered = NULL;
         c->pressed = NULL;
 
+        if (c->root) pui_NodeHoverClear(c->root);
+
         return 1;
     }
 
@@ -341,6 +382,9 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
     pui_Node *hit;
     pui_Node *prev;
     pui_Node *pressed;
+    pui_Node *n;
+    int redraw = 0;
+    int geometry = 0;
 
     if (!name || !event) return PUI_INPUT_IGNORED;
 
@@ -352,12 +396,33 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
 
     if (event->type == PUI_INPUT_POINTER_MOVE)
     {
-        hit = InputFindButton(c, event->x, event->y);
+        hit = InputFindNode(c, event->x, event->y, 0);
         prev = c->hovered;
 
         if (hit == prev) return PUI_INPUT_HANDLED;
 
+        //drops if pointer is gone
+        for (n = prev; n && n != c->root; n = n->parent)
+        {
+            if (NodeOnPath(hit, n)) continue;
+            if (!n->hovered) continue;
+
+            n->hovered = 0;
+            HoverStyleBits(n, &redraw, &geometry);
+        }
+        //stay hovered with kids
+        for (n = hit; n && n != c->root; n = n->parent)
+        {
+            if (NodeOnPath(prev, n)) continue;
+            if (n->hovered) continue;
+
+            n->hovered = 1;
+            HoverStyleBits(n, &redraw, &geometry);
+        }
+
         c->hovered = hit;
+
+        if (geometry) c->laidOut = 0;
 
         if (prev && c->input.OnHover)
         {
@@ -368,7 +433,7 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
             c->input.OnHover(hit->id, 1, c->input.user);
         }
 
-        return PUI_INPUT_HANDLED;
+        return redraw ? PUI_INPUT_REDRAW : PUI_INPUT_HANDLED;
     }
     if (event->type == PUI_INPUT_POINTER_BUTTON)
     {
@@ -377,12 +442,12 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
 
         if (event->pressed)
         {
-            c->pressed = InputFindButton(c, event->x, event->y);
+            c->pressed = InputFindNode(c, event->x, event->y, 1);
             return PUI_INPUT_HANDLED;
         }
 
         pressed = c->pressed;
-        hit = InputFindButton(c, event->x, event->y);
+        hit = InputFindNode(c, event->x, event->y, 1);
         c->pressed = NULL;
 
         //only the release on the same button counts

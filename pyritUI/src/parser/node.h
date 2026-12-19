@@ -66,6 +66,8 @@ typedef struct pui_Node
     char id[PUI_ID_MAX]; //the full path for explicit ids
     int explicitId; //id comes from ID() not the cN counter
     int visible; //toggle hides the node but keeps it
+    int hovered; //ptr is on node or on its childs
+    unsigned int caps; //other flags
 
     struct pui_Node *parent;
     struct pui_Node *kids; //first child/kid
@@ -97,6 +99,8 @@ typedef struct pui_Node
     unsigned int fgColor;
     char *font;
 
+    struct pui_Element *hover; //sparse hover style
+
     struct pui_Ast *label;
     struct pui_Ast *onClick;
     struct pui_Ast *onHover;
@@ -124,6 +128,36 @@ int pui_NodeId(
 );
 
 pui_Node *pui_NodeFind(const pui_Node *first, const char *id);
+
+int pui_NodeStyleSet(const pui_Node *n, unsigned int prop);
+unsigned int pui_NodeHoverStyle(const pui_Node *n);
+
+void pui_NodeHoverClear(pui_Node *n);
+
+pui_Size pui_NodeWidth(const pui_Node *n);
+pui_Size pui_NodeHeight(const pui_Node *n);
+
+int pui_NodeWidthFill(const pui_Node *n);
+int pui_NodeLayout(const pui_Node *n);
+int pui_NodeAnchorBottom(const pui_Node *n);
+int pui_NodeAlignH(const pui_Node *n);
+int pui_NodeAlignV(const pui_Node *n);
+int pui_NodePositioned(const pui_Node *n);
+
+pui_Pos pui_NodePosX(const pui_Node *n);
+pui_Pos pui_NodePosY(const pui_Node *n);
+
+pui_Size pui_NodePadTop(const pui_Node *n);
+pui_Size pui_NodePadRight(const pui_Node *n);
+pui_Size pui_NodePadBottom(const pui_Node *n);
+pui_Size pui_NodePadLeft(const pui_Node *n);
+
+int pui_NodeHasBg(const pui_Node *n);
+unsigned int pui_NodeBg(const pui_Node *n);
+int pui_NodeHasFg(const pui_Node *n);
+unsigned int pui_NodeFg(const pui_Node *n);
+
+const char *pui_NodeFont(const pui_Node *n);
 
 int pui_NodeToggle(struct pui_Context *context, pui_Node *node);
 

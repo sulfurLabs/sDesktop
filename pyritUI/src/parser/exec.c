@@ -7,6 +7,7 @@
 // FILE: exec.c
 //
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "exec.h"
@@ -37,4 +38,43 @@ void pui_ElementInit(pui_Element *e)
     e->paddingRight.unit = PUI_SIZE_PX;
     e->paddingBottom.unit = PUI_SIZE_PX;
     e->paddingLeft.unit = PUI_SIZE_PX;
+}
+
+pui_Element *pui_ElementCopy(const pui_Element *e)
+{
+    pui_Element *copy;
+
+    if (!e) return NULL;
+
+    copy = malloc(sizeof(pui_Element));
+    if (!copy) return NULL;
+
+    *copy = *e;
+    copy->hover = NULL;
+
+    if (e->hover)
+    {
+        copy->hover = pui_ElementCopy(e->hover);
+
+        if (!copy->hover)
+        {
+            free(copy);
+
+            return NULL;
+        }
+    }
+
+    return copy;
+}
+
+void pui_ElementFree(pui_Element *e)
+{
+    if (!e) return;
+
+    if (e->hover)
+    {
+        pui_ElementFree(e->hover);
+        free(e->hover);
+        e->hover = NULL;
+    }
 }

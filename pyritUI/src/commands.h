@@ -34,6 +34,35 @@
 #define PUI_ARGS_VALUES  0 //resolved to pui_Value first
 #define PUI_ARGS_AST     1 //handler gets the original ast
 
+//style properties r bit flags
+#define PUI_STYLE_WIDTH    (1u << 0)
+#define PUI_STYLE_HEIGHT   (1u << 1)
+#define PUI_STYLE_PADDING  (1u << 2)
+#define PUI_STYLE_BG       (1u << 3)
+#define PUI_STYLE_FG       (1u << 4)
+#define PUI_STYLE_FONT     (1u << 5)
+#define PUI_STYLE_ANCHOR   (1u << 6)
+#define PUI_STYLE_ALIGN    (1u << 7)
+#define PUI_STYLE_POSITION (1u << 8)
+#define PUI_STYLE_LAYOUT   (1u << 9)
+
+//style props that move or size things
+#define PUI_STYLE_GEOMETRY ( \
+    PUI_STYLE_WIDTH        | \
+    PUI_STYLE_HEIGHT       | \
+    PUI_STYLE_PADDING      | \
+    PUI_STYLE_ANCHOR       | \
+    PUI_STYLE_ALIGN        | \
+    PUI_STYLE_POSITION     | \
+    PUI_STYLE_LAYOUT         \
+)
+
+//how an element behaves in the tree
+#define PUI_CAP_CLICK  (1u << 0)      //button clicks
+#define PUI_CAP_LABEL  (1u << 1)       //draws its first value as text
+#define PUI_CAP_WRAP   (1u << 2)      //text wrap
+#define PUI_CAP_FIXED_WIDTH (1u << 3) //no default width fill
+
 typedef struct pui_Call pui_Call;
 
 typedef int (*pui_Function)(pui_Call *call);
@@ -48,6 +77,10 @@ typedef struct
     pui_Function fn;
     void *user;
     int args;
+
+    unsigned int style; //one style property bit
+    unsigned int styles; //element support
+    unsigned int caps; //other flags
 } pui_Cmd;
 
 struct pui_Call

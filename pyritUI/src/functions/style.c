@@ -8,6 +8,7 @@
 //
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "style.h"
@@ -60,6 +61,7 @@ int pui_Width(pui_Call *call)
 
     call->element->w = size;
     call->element->wFill = size.unit == PUI_SIZE_FILL;
+    call->element->styleSet |= PUI_STYLE_WIDTH;
 
     return 1;
 }
@@ -72,6 +74,7 @@ int pui_Height(pui_Call *call)
     if (!ArgSize(call, 0, &size)) return 0;
 
     call->element->h = size;
+    call->element->styleSet |= PUI_STYLE_HEIGHT;
 
     return 1;
 }
@@ -99,6 +102,8 @@ int pui_Layout(pui_Call *call)
         return 0;
     }
 
+    call->element->styleSet |= PUI_STYLE_LAYOUT;
+
     return 1;
 }
 
@@ -119,6 +124,7 @@ int pui_Padding(pui_Call *call)
     call->element->paddingRight = values[1];
     call->element->paddingBottom = values[2];
     call->element->paddingLeft = values[3];
+    call->element->styleSet |= PUI_STYLE_PADDING;
 
     return 1;
 }
@@ -153,28 +159,40 @@ static int ParseColor(
 
 int pui_Bg(pui_Call *call)
 {
+    int ok;
+
     if (!call || !call->element) return 0;
 
-    return ParseColor(
+    ok = ParseColor(
         call,
         0,
         "bg",
         &call->element->color,
         &call->element->hasColor
     );
+
+    if (ok) call->element->styleSet |= PUI_STYLE_BG;
+
+    return ok;
 }
 
 int pui_Fg(pui_Call *call)
 {
+    int ok;
+
     if (!call || !call->element) return 0;
 
-    return ParseColor(
+    ok = ParseColor(
         call,
         0,
         "fg",
         &call->element->fgColor,
         &call->element->hasFg
     );
+
+    if (ok) call->element->styleSet |= PUI_STYLE_FG;
+
+    return ok;
 }
 
 int pui_Font(pui_Call *call)
@@ -193,6 +211,7 @@ int pui_Font(pui_Call *call)
     );
 
     call->element->hasFont = 1;
+    call->element->styleSet |= PUI_STYLE_FONT;
 
     return 1;
 }
@@ -205,6 +224,7 @@ int pui_Anchor(pui_Call *call)
     if (!ArgString(call, 0, value, sizeof(value))) return 0;
 
     call->element->anchorBottom = !strcmp(value, "bottom");
+    call->element->styleSet |= PUI_STYLE_ANCHOR;
 
     return 1;
 }
@@ -274,6 +294,7 @@ int pui_Align(pui_Call *call)
 
     call->element->alignH = alignH;
     call->element->alignV = alignV;
+    call->element->styleSet |= PUI_STYLE_ALIGN;
 
     return 1;
 }
@@ -510,6 +531,7 @@ int pui_Position(pui_Call *call)
     call->element->positioned = 1;
     call->element->posX = x;
     call->element->posY = y;
+    call->element->styleSet |= PUI_STYLE_POSITION;
 
     return 1;
 }
@@ -526,6 +548,44 @@ int pui_Style(pui_Call *call)
             return 0;
         }
     }
+
+    call->element->hasStyle = 1;
+
+    return 1;
+}
+
+//stores only the props that were in StyleHover
+int pui_StyleHover(pui_Call *call)
+{
+    pui_Element *hover;
+
+    if (!call || !call->ast || !call->element) return 0;
+
+    hover = calloc(1, sizeof(pui_Element));
+    if (!hover) return 0;
+
+    pui_ElementInit(hover);
+    hover->styles = call->element->styles;
+    hover->caps = call->element->caps;
+
+    for (int i = 0; i < call->ast->argCount; i++)
+    {
+        if (!pui_Dispatch(call->exec, call->ast->args[i], hover))
+        {
+            pui_ElementFree(hover);
+            free(hover);
+
+            return 0;
+        }
+    }
+
+    if (call->element->hover)
+    {
+        pui_ElementFree(call->element->hover);
+        free(call->element->hover);
+    }
+
+    call->element->hover = hover;
 
     return 1;
 }

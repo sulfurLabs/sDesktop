@@ -13,7 +13,9 @@
 #include <pui.h>
 
 #include "render.h"
+#include "exec.h"
 #include "value.h"
+#include "../commands.h"
 #include "../text/font.h"
 #include "../text/render.h"
 #include "../text/utf8.h"
@@ -88,11 +90,13 @@ static int SizePixels(const pui_Size *s, int parent)
 
 static int WidthFills(const pui_Node *n)
 {
-    if (n->w.unit != PUI_SIZE_FILL) return 0;
-    if (n->wFill) return 1;
+    pui_Size w = pui_NodeWidth(n);
+
+    if (w.unit != PUI_SIZE_FILL) return 0;
+    if (pui_NodeWidthFill(n)) return 1;
 
     //dont fill the width by default
-    return strcmp(n->type, "Button") != 0;
+    return (n->caps & PUI_CAP_FIXED_WIDTH) == 0;
 }
 
 static int PosOffset(const pui_Pos *p, int area, int size)
@@ -372,33 +376,39 @@ static void RenderChildren(
 
     for (n = first; n; n = n->next)
     {
+        pui_Size w;
+        pui_Size h;
+
         //they should never take space if they arent even visible
         if (!n->visible) continue;
 
         //they come later
-        if (n->anchorBottom || n->positioned) continue;
+        if (pui_NodeAnchorBottom(n) || pui_NodePositioned(n)) continue;
+
+        w = pui_NodeWidth(n);
+        h = pui_NodeHeight(n);
 
         if (layout == PUI_LAYOUT_ROW)
         {
-            if (n->w.unit == PUI_SIZE_FILL)
+            if (w.unit == PUI_SIZE_FILL)
             {
                 if (WidthFills(n)) fills++;
                 else fixed += PUI_BUTTON_W;
             }
             else
             {
-                fixed += SizePixels(&n->w, area.w);
+                fixed += SizePixels(&w, area.w);
             }
         }
         else
         {
-            if (n->h.unit == PUI_SIZE_FILL)
+            if (h.unit == PUI_SIZE_FILL)
             {
                 fills++;
             }
             else
             {
-                fixed += SizePixels(&n->h, area.h);
+                fixed += SizePixels(&h, area.h);
             }
         }
     }
@@ -426,22 +436,29 @@ static void RenderChildren(
     for (n = first; n; n = n->next)
     {
         pui_Rect rect;
+        pui_Size w;
+        pui_Size h;
+        int anchor;
 
         if (!n->visible) continue;
 
         //render afterwards
-        if (n->positioned) continue;
+        if (pui_NodePositioned(n)) continue;
+
+        w = pui_NodeWidth(n);
+        h = pui_NodeHeight(n);
+        anchor = pui_NodeAnchorBottom(n);
 
         if (layout == PUI_LAYOUT_ROW)
         {
-            if (n->w.unit != PUI_SIZE_FILL)
+            if (w.unit != PUI_SIZE_FILL)
             {
-                rect.w = SizePixels(&n->w, area.w);
+                rect.w = SizePixels(&w, area.w);
             }
             else if (WidthFills(n))
             {
                 //they are out of the "flow" so they fill the whole area
-                if (n->anchorBottom)
+                if (anchor)
                 {
                     rect.w = area.w;
                 }
@@ -457,16 +474,16 @@ static void RenderChildren(
             }
 
             rect.h =
-                n->h.unit != PUI_SIZE_FILL
-                ? SizePixels(&n->h, area.h)
+                h.unit != PUI_SIZE_FILL
+                ? SizePixels(&h, area.h)
                 : area.h
             ;
         }
         else
         {
-            if (n->w.unit != PUI_SIZE_FILL)
+            if (w.unit != PUI_SIZE_FILL)
             {
-                rect.w = SizePixels(&n->w, area.w);
+                rect.w = SizePixels(&w, area.w);
             }
             else if (WidthFills(n))
             {
@@ -477,11 +494,11 @@ static void RenderChildren(
                 rect.w = PUI_BUTTON_W;
             }
 
-            if (n->h.unit != PUI_SIZE_FILL)
+            if (h.unit != PUI_SIZE_FILL)
             {
-                rect.h = SizePixels(&n->h, area.h);
+                rect.h = SizePixels(&h, area.h);
             }
-            else if (n->anchorBottom)
+            else if (anchor)
             {
                 //anchored fills whole area
                 rect.h = area.h;
@@ -496,7 +513,7 @@ static void RenderChildren(
         if (rect.w < 0) rect.w = 0;
         if (rect.h < 0) rect.h = 0;
 
-        if (n->anchorBottom)
+        if (anchor)
         {
             //bottom of the parent content (not screen)
             rect.x = area.x;
@@ -526,13 +543,20 @@ static void RenderChildren(
     for (n = first; n; n = n->next)
     {
         pui_Rect rect;
+        pui_Size w;
+        pui_Size h;
+        pui_Pos posX;
+        pui_Pos posY;
 
         if (!n->visible) continue;
-        if (!n->positioned) continue;
+        if (!pui_NodePositioned(n)) continue;
 
-        if (n->w.unit != PUI_SIZE_FILL)
+        w = pui_NodeWidth(n);
+        h = pui_NodeHeight(n);
+
+        if (w.unit != PUI_SIZE_FILL)
         {
-            rect.w = SizePixels(&n->w, area.w);
+            rect.w = SizePixels(&w, area.w);
         }
         else if (WidthFills(n))
         {
@@ -544,19 +568,22 @@ static void RenderChildren(
         }
 
         rect.h =
-            n->h.unit != PUI_SIZE_FILL
-            ? SizePixels(&n->h, area.h)
+            h.unit != PUI_SIZE_FILL
+            ? SizePixels(&h, area.h)
             : area.h
         ;
 
         if (rect.w < 0) rect.w = 0;
         if (rect.h < 0) rect.h = 0;
 
+        posX = pui_NodePosX(n);
+        posY = pui_NodePosY(n);
+
         rect.x = ClampInt(
-            (long long)area.x + PosOffset(&n->posX, area.w, rect.w)
+            (long long)area.x + PosOffset(&posX, area.w, rect.w)
         );
         rect.y = ClampInt(
-            (long long)area.y + PosOffset(&n->posY, area.h, rect.h)
+            (long long)area.y + PosOffset(&posY, area.h, rect.h)
         );
 
         RenderNode(l, n, rect, area, clip);
@@ -573,6 +600,9 @@ static void RenderNode(
     pui_Rect inner;
     pui_Rect childClip;
     const char *prevFont = l->font;
+    const char *font;
+    pui_Size pad;
+
     long long ix;
     long long iy;
     long long iw;
@@ -590,27 +620,32 @@ static void RenderNode(
     n->rect = rect;
     n->clip = clip;
 
-    if (n->font)
+    font = pui_NodeFont(n);
+    if (font)
     {
-        l->font = n->font;
+        l->font = font;
     }
-    if (n->hasFg)
+    if (pui_NodeHasFg(n))
     {
         l->hasFg = 1;
-        l->fg = n->fgColor;
+        l->fg = pui_NodeFg(n);
     }
 
     //bg covers the whole outer rect
-    if (n->hasColor)
+    if (pui_NodeHasBg(n))
     {
-        DrawRect(l, clip, rect.x, rect.y, rect.w, rect.h, n->color);
+        DrawRect(l, clip, rect.x, rect.y, rect.w, rect.h, pui_NodeBg(n));
     }
 
     //uses the size of parent/ element around this one rn
-    padTop = SizePixels(&n->paddingTop, area.h);
-    padRight = SizePixels(&n->paddingRight, area.w);
-    padBottom = SizePixels(&n->paddingBottom, area.h);
-    padLeft = SizePixels(&n->paddingLeft, area.w);
+    pad = pui_NodePadTop(n);
+    padTop = SizePixels(&pad, area.h);
+    pad = pui_NodePadRight(n);
+    padRight = SizePixels(&pad, area.w);
+    pad = pui_NodePadBottom(n);
+    padBottom = SizePixels(&pad, area.h);
+    pad = pui_NodePadLeft(n);
+    padLeft = SizePixels(&pad, area.w);
 
     //kids r inside the padding
     ix = (long long)rect.x + padLeft;
@@ -627,7 +662,7 @@ static void RenderNode(
     childClip = RectIntersect(clip, inner);
 
     //both resolved while rendering
-    if (n->label && (!strcmp(n->type, "Label") || !strcmp(n->type, "Text")))
+    if (n->label && (n->caps & PUI_CAP_LABEL))
     {
         char text[PUI_ARGS_MAX];
 
@@ -644,9 +679,9 @@ static void RenderNode(
                 inner,
                 childClip,
                 text,
-                strcmp(n->type, "Text") == 0,
-                n->alignH,
-                n->alignV
+                (n->caps & PUI_CAP_WRAP) != 0,
+                pui_NodeAlignH(n),
+                pui_NodeAlignV(n)
             );
         }
     }
@@ -654,11 +689,11 @@ static void RenderNode(
     RenderChildren(
         l,
         n->kids,
-        n->layout,
+        pui_NodeLayout(n),
         inner,
         childClip,
-        n->alignH,
-        n->alignV
+        pui_NodeAlignH(n),
+        pui_NodeAlignV(n)
     );
 
     l->font = prevFont;

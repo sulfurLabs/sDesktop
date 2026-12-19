@@ -15,6 +15,7 @@
 #include "exec.h"
 #include "context.h"
 #include "lexer.h"
+#include "../commands.h"
 
 static int nodeCount;
 
@@ -41,7 +42,7 @@ static const char *ParentPath(const pui_Node *p)
 {
     while (p)
     {
-        if (p->explicitId || !strcmp(p->type, "Context")) return p->id;
+        if (p->explicitId || !p->parent) return p->id;
 
         p = p->parent;
     }
@@ -146,6 +147,8 @@ int pui_NodeToggle(struct pui_Context *context, pui_Node *node)
 
     if (!node->visible)
     {
+        pui_NodeHoverClear(node);
+
         if (NodeInside(context->hovered, node)) context->hovered = NULL;
         if (NodeInside(context->pressed, node)) context->pressed = NULL;
     }
@@ -153,6 +156,133 @@ int pui_NodeToggle(struct pui_Context *context, pui_Node *node)
     context->laidOut = 0;
 
     return 1;
+}
+
+int pui_NodeStyleSet(const pui_Node *n, unsigned int prop)
+{
+    if (!n || !n->hovered || !n->hover) return 0;
+
+    return (n->hover->styleSet & prop) != 0;
+}
+unsigned int pui_NodeHoverStyle(const pui_Node *n)
+{
+    if (!n || !n->hover) return 0;
+
+    return n->hover->styleSet;
+}
+
+void pui_NodeHoverClear(pui_Node *n)
+{
+    if (!n) return;
+
+    n->hovered = 0;
+
+    for (pui_Node *kid = n->kids; kid; kid = kid->next)
+    {
+        pui_NodeHoverClear(kid);
+    }
+}
+
+pui_Size pui_NodeWidth(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_WIDTH)) return n->hover->w;
+    return n->w;
+}
+pui_Size pui_NodeHeight(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_HEIGHT)) return n->hover->h;
+    return n->h;
+}
+
+int pui_NodeWidthFill(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_WIDTH)) return n->hover->wFill;
+    return n->wFill;
+}
+int pui_NodeLayout(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_LAYOUT)) return n->hover->layout;
+    return n->layout;
+}
+int pui_NodeAnchorBottom(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_ANCHOR)) return n->hover->anchorBottom;
+    return n->anchorBottom;
+}
+int pui_NodeAlignH(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_ALIGN)) return n->hover->alignH;
+    return n->alignH;
+}
+int pui_NodeAlignV(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_ALIGN)) return n->hover->alignV;
+    return n->alignV;
+}
+int pui_NodePositioned(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_POSITION)) return n->hover->positioned;
+    return n->positioned;
+}
+
+pui_Pos pui_NodePosX(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_POSITION)) return n->hover->posX;
+    return n->posX;
+}
+pui_Pos pui_NodePosY(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_POSITION)) return n->hover->posY;
+    return n->posY;
+}
+
+pui_Size pui_NodePadTop(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_PADDING)) return n->hover->paddingTop;
+    return n->paddingTop;
+}
+pui_Size pui_NodePadRight(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_PADDING)) return n->hover->paddingRight;
+    return n->paddingRight;
+}
+pui_Size pui_NodePadBottom(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_PADDING)) return n->hover->paddingBottom;
+    return n->paddingBottom;
+}
+pui_Size pui_NodePadLeft(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_PADDING)) return n->hover->paddingLeft;
+    return n->paddingLeft;
+}
+
+int pui_NodeHasBg(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_BG)) return n->hover->hasColor;
+    return n->hasColor;
+}
+unsigned int pui_NodeBg(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_BG)) return n->hover->color;
+    return n->color;
+}
+
+int pui_NodeHasFg(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_FG)) return n->hover->hasFg;
+    return n->hasFg;
+}
+unsigned int pui_NodeFg(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_FG)) return n->hover->fgColor;
+    return n->fgColor;
+}
+
+const char *pui_NodeFont(const pui_Node *n)
+{
+    if (pui_NodeStyleSet(n, PUI_STYLE_FONT)) return n->hover->font;
+    return n->font;
 }
 
 pui_Node *pui_NodeCreate(
@@ -277,6 +407,7 @@ pui_Node *pui_NodeCreate(
 
     //the element builder is copied into the node
     n->parent = parent;
+    n->caps = element->caps;
     n->w = element->w;
     n->h = element->h;
     n->wFill = element->wFill;
@@ -299,6 +430,18 @@ pui_Node *pui_NodeCreate(
     if (element->hasFont && element->font[0])
     {
         n->font = strdup(element->font);
+    }
+    if (element->hover)
+    {
+        n->hover = pui_ElementCopy(element->hover);
+
+        if (!n->hover)
+        {
+            free(n->font);
+            free(n);
+
+            return NULL;
+        }
     }
 
     //kids stay in document order
@@ -357,6 +500,11 @@ void pui_NodeFree(pui_Node *n)
     pui_NodeFree(n->next);
 
     if (n->font) free(n->font);
+    if (n->hover)
+    {
+        pui_ElementFree(n->hover);
+        free(n->hover);
+    }
     //if (n->label) free(n->label);
 
     free(n);
