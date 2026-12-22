@@ -37,8 +37,12 @@ typedef struct pui_Document
 } pui_Document;
 
 pui_Document *pui_DocumentLoadFile(const char *path);
+void pui_DocumentFree(pui_Document *doc);
 void pui_DocumentRelease(void);
 pui_Document *pui_DocumentCurrent(void);
+void pui_DocumentSetCurrent(pui_Document *doc);
+int pui_DocumentRootFile(char *out, int max);
+void pui_DocumentSetRootFile(const char *path);
 
 pui_Ast **pui_DocumentStatements(pui_Document *doc, int *count);
 

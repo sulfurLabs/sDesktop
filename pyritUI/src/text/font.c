@@ -145,6 +145,68 @@ int pui_FontGlyph(const psf_font_t *font, uint32_t codepoint)
     return -1;
 }
 
+static void FreeFontEntry(pui_FontEntry *e)
+{
+    if (!e) return;
+
+    if (e->loaded) psf_free(&e->psf);
+    free(e);
+}
+
+void *pui_FontMark(void)
+{
+    return fontsFirst;
+}
+
+void pui_FontRollback(void *mark)
+{
+    pui_FontEntry *keep = (pui_FontEntry *)mark;
+    pui_FontEntry *e = fontsFirst;
+
+    //new entries are prepended in front of the marked cache
+    while (e && e != keep)
+    {
+        pui_FontEntry *next = e->next;
+
+        FreeFontEntry(e);
+
+        e = next;
+    }
+
+    fontsFirst = keep;
+}
+
+void pui_FontCommit(void *mark)
+{
+    pui_FontEntry *old = (pui_FontEntry *)mark;
+    pui_FontEntry *e = fontsFirst;
+    pui_FontEntry *prev = NULL;
+
+    if (!old) return; //nothing to drop, only new entries exist
+
+    //keep only the entries loaded after the mark
+    while (e && e != old)
+    {
+        prev = e;
+        e = e->next;
+    }
+
+    if (prev) prev->next = NULL;
+    else fontsFirst = NULL;
+
+    //drop the old cache entries
+    e = old;
+
+    while (e)
+    {
+        pui_FontEntry *next = e->next;
+
+        FreeFontEntry(e);
+
+        e = next;
+    }
+}
+
 void pui_FontClear(void)
 {
     pui_FontEntry *e = fontsFirst;
@@ -153,8 +215,7 @@ void pui_FontClear(void)
     {
         pui_FontEntry *next = e->next;
 
-        if (e->loaded) psf_free(&e->psf);
-        free(e);
+        FreeFontEntry(e);
 
         e = next;
     }

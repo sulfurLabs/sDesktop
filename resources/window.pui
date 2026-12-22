@@ -20,7 +20,7 @@ SetContext(Window)
     ))
 
     Container(
-        ID("window.decorations"),
+        ID("Decor"),
         Style(
             layout(row),
             width(fill),
@@ -71,49 +71,73 @@ SetContext(Window)
                 )
             ){
                 Button(
-                    width(fill),
-                    height(fill),
-                    //padding(1px, 2px, 1px, 2px)
+                    ID("Close"),
+                    Style(
+                        width(fill),
+                        height(fill),
+                        bg(argb(255, 100, 100, 100)),
+                        //padding(1px, 2px, 1px, 2px)
+                    ),
+                    StyleHover(
+                        bg(argb(255, 145, 145, 145))
+                    )
                 ){
                     //close window
                     Label(
+                        ID("Icon"),
                         "C",
                         Style(
                             align(center),
-                            bg(argb(255, 100, 100, 100)),
+                            //bg(argb(255, 100, 100, 100)),
                             fg(argb(255, 240, 240, 240))
                         )
                     )
                 }
 
                 Button(
-                    width(fill),
-                    height(fill),
-                    //padding(1px, 2px, 1px, 2px),
+                    ID("Min"),
+                    Style(
+                        width(fill),
+                        height(fill),
+                        bg(argb(255, 100, 100, 100)),
+                        //padding(1px, 2px, 1px, 2px)
+                    ),
+                    StyleHover(
+                        bg(argb(255, 145, 145, 145))
+                    )
                 ){
                     //minimize window
                     Label(
+                        ID("Icon"),
                         "M",
                         Style(
                             align(center),
-                            bg(argb(255, 100, 100, 100)),
+                            //bg(argb(255, 100, 100, 100)),
                             fg(argb(255, 240, 240, 240))
                         )
                     )
                 }
 
                 Button(
-                    width(fill),
-                    height(fill),
-                    //padding(1px, 2px, 1px, 2px),
+                    ID("Fill"),
+                    Style(
+                        width(fill),
+                        height(fill),
+                        bg(argb(255, 100, 100, 100)),
+                        //padding(1px, 2px, 1px, 2px)
+                    ),
+                    StyleHover(
+                        bg(argb(255, 145, 145, 145))
+                    )
                 ){
                     //fill / maximize window
                     // (i cant just name both buttons "M"
                     Label(
+                        ID("Icon"),
                         "F",
                         Style(
                             align(center),
-                            bg(argb(255, 100, 100, 100)),
+                            //bg(argb(255, 100, 100, 100)),
                             fg(argb(255, 240, 240, 240))
                         )
                     )
@@ -124,6 +148,7 @@ SetContext(Window)
     }
 
     Container(
+        ID("Border"),
         Style(
             width(fill),
             height(fill),
@@ -133,6 +158,7 @@ SetContext(Window)
         )
     ){
         Container(
+            ID("Inner"),
             Style(
                 width(fill),
                 height(fill),

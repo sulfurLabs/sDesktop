@@ -128,9 +128,9 @@ int pui_SetArg(pui_Call *call)
     c = call->context;
 
     //the property needs to belong to the current context
-    contextLen = strlen(c->name);
+    contextLen = strlen(c->scope);
     if (strlen(name) <= contextLen) return 0;
-    if (strncmp(name, c->name, contextLen) != 0) return 0;
+    if (strncmp(name, c->scope, contextLen) != 0) return 0;
     if (name[contextLen] != '.') return 0;
 
     local = name + contextLen + 1;

@@ -318,12 +318,19 @@ static int ResolveDefine(pui_Resolve *r, pui_DefineEntry *def, pui_Value *out)
     return 0;
 }
 
-static const char *ContextProperty(const char *context, const char *name)
-{
+static const char *ContextProperty(
+    const pui_Resolve *r,
+    const char *name
+){
     pui_Context *c;
+    const char *context;
     size_t len;
 
-    if (!context || !context[0] || !name) return NULL;
+    if (!r || !name) return NULL;
+
+    context = r->context;
+
+    if (!context || !context[0]) return NULL;
 
     len = strlen(context);
 
@@ -331,7 +338,8 @@ static const char *ContextProperty(const char *context, const char *name)
     if (name[len] != '.') return NULL;
     if (!name[len + 1]) return NULL;
 
-    c = pui_ContextFind(context);
+    //instances read their own runtime arguments
+    c = r->owner ? r->owner : pui_ContextDefinition(context);
     if (!c) return NULL;
 
     return pui_ContextPropertyGet(c, name + len + 1);
@@ -354,7 +362,7 @@ static int ResolveText(pui_Resolve *r, const char *text, pui_Value *out)
     //runtime properties over global defines
     if (r && r->context)
     {
-        const char *prop = ContextProperty(r->context, text);
+        const char *prop = ContextProperty(r, text);
 
         if (prop)
         {
@@ -385,6 +393,15 @@ void pui_ResolveInit(pui_Resolve *r, const char *context)
 
     memset(r, 0, sizeof(pui_Resolve));
     r->context = context;
+}
+
+void pui_ResolveInitContext(pui_Resolve *r, pui_Context *context)
+{
+    if (!r) return;
+
+    memset(r, 0, sizeof(pui_Resolve));
+    r->context = context ? context->scope : NULL;
+    r->owner = context;
 }
 
 int pui_ValueResolve(pui_Resolve *r, const pui_Ast *ast, pui_Value *out)
@@ -971,6 +988,59 @@ void pui_DefineClear(void)
     defineCount = 0;
 }
 
+void pui_DefineSave(pui_DefineSnapshot *snapshot)
+{
+    if (!snapshot) return;
+
+    memset(snapshot, 0, sizeof(*snapshot));
+    snapshot->count = defineCount;
+
+    for (int i = 0; i < defineCount; i++)
+    {
+        snprintf(
+            snapshot->names[i],
+            sizeof(snapshot->names[i]),
+            "%s",
+            defines[i].name
+        );
+
+        snapshot->exprs[i] = defines[i].exprs;
+        snapshot->exprCount[i] = defines[i].exprCount;
+        snapshot->block[i] = defines[i].block;
+        snapshot->blockCount[i] = defines[i].blockCount;
+    }
+}
+
+void pui_DefineRestore(const pui_DefineSnapshot *snapshot)
+{
+    if (!snapshot) return;
+
+    memset(defines, 0, sizeof(defines));
+    defineCount = 0;
+
+    for (
+        int i = 0;
+        i < snapshot->count && i < PUI_DEFINES_MAX;
+        i++
+    ) {
+        snprintf(
+            defines[i].name,
+            sizeof(defines[i].name),
+            "%s",
+            snapshot->names[i]
+        );
+
+        defines[i].exprs = snapshot->exprs[i];
+        defines[i].exprCount = snapshot->exprCount[i];
+        defines[i].block = snapshot->block[i];
+        defines[i].blockCount = snapshot->blockCount[i];
+    }
+
+    defineCount = snapshot->count;
+
+    if (defineCount > PUI_DEFINES_MAX) defineCount = PUI_DEFINES_MAX;
+}
+
 void pui_DefineDiag(void)
 {
     printf("pui: %d defines\n", defineCount);
@@ -1007,9 +1077,17 @@ const char *pui_DefineName(int index)
     return defines[index].name;
 }
 
-static int LookupLabel(const char *context, const char *name, char *out, int max)
-{
-    const char *prop = ContextProperty(context, name);
+static int LookupLabel(
+    pui_Context *context,
+    const char *name,
+    char *out,
+    int max
+) {
+    pui_Resolve r;
+    const char *prop;
+
+    pui_ResolveInitContext(&r, context);
+    prop = ContextProperty(&r, name);
 
     if (prop)
     {
@@ -1028,7 +1106,7 @@ static int LookupLabel(const char *context, const char *name, char *out, int max
 
 int pui_ResolveLabel(
     const pui_Ast *expr,
-    const char *context,
+    pui_Context *context,
     char *out,
     int max
 ){
@@ -1055,7 +1133,7 @@ int pui_ResolveLabel(
     pui_Value v;
 
     pui_ValueInit(&v);
-    pui_ResolveInit(&r, context);
+    pui_ResolveInitContext(&r, context);
 
     if (!pui_ValueResolve(&r, expr, &v)) return 0;
 

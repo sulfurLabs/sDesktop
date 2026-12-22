@@ -39,6 +39,8 @@ void ShortcutRefresh(wm_t *wm)
 
         if (!win) continue;
 
+        if (!WindowResetContext(win)) continue;
+
         WindowResize(win, win->client_width, win->client_height);
     }
 

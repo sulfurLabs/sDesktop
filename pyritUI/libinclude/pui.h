@@ -16,6 +16,10 @@
 #define PUI_ARGS_MAX 1024
 #endif
 
+#ifndef PUI_DAMAGE_MAX
+    #define PUI_DAMAGE_MAX 16
+#endif
+
 //typedef int (*pui_Function)(const char *args, void *user);
 
 typedef struct
@@ -39,6 +43,7 @@ typedef struct
 #define PUI_INPUT_IGNORED 0
 #define PUI_INPUT_HANDLED 1
 #define PUI_INPUT_REDRAW  2
+#define PUI_INPUT_CAPTURED 3 //a button held the press
 
 typedef struct
 {
@@ -56,6 +61,95 @@ typedef struct
 
     void *user;
 } pui_Input;
+
+//all pyritUI operations go through pui_Event
+#define PUI_EVENT_INIT             1
+#define PUI_EVENT_LOAD             2
+#define PUI_EVENT_RENDER           3
+#define PUI_EVENT_INPUT            4
+#define PUI_EVENT_SET_PROPERTY     5
+#define PUI_EVENT_GET_PROPERTY     6
+#define PUI_EVENT_REMOVE_PROPERTY  7
+#define PUI_EVENT_SET_INPUT        8
+#define PUI_EVENT_RELEASE          9
+#define PUI_EVENT_DIAGNOSTICS     10
+#define PUI_EVENT_SHUTDOWN        11
+
+//what an event changed
+#define PUI_CHANGE_NONE                 0
+#define PUI_CHANGE_PAINT        (1u << 0)
+#define PUI_CHANGE_LAYOUT       (1u << 1)
+#define PUI_CHANGE_FULL_DAMAGE  (1u << 2)
+
+typedef struct
+{
+    int x;
+    int y;
+    int width;
+    int height;
+} pui_Damage;
+
+typedef union
+{
+    struct
+    {
+        const char *path;
+    } load;
+
+    struct
+    {
+        pui_Target *target;
+    } render;
+
+    struct
+    {
+        const pui_InputEvent *event;
+    } input;
+
+    struct
+    {
+        const char *name;
+        const char *value;
+    } set_property;
+
+    struct
+    {
+        const char *name;
+        char *value;
+        size_t size;
+    } get_property;
+
+    struct
+    {
+        const char *name;
+    } remove_property;
+
+    struct
+    {
+        const pui_Input *input;
+    } set_input;
+} pui_EventRequest;
+
+typedef struct
+{
+    unsigned int change;
+
+    //damage
+    int full;
+    int count;
+    pui_Damage damage[PUI_DAMAGE_MAX];
+} pui_EventResult;
+
+typedef struct pui_Event
+{
+    int type;
+    const char *context;
+    const void *owner;
+
+    pui_EventRequest request;
+    pui_EventResult result;
+} pui_Event;
+
 /*
 //per-render args
 typedef struct
@@ -71,34 +165,7 @@ typedef struct
 */
 struct pyrit
 {
-    int (*Init)(void);
-
-    int (*SetProperty)(
-        const char *context,
-        const char *name,
-        const char *value
-    );
-    int (*GetProperty)(
-        const char *context,
-        const char *name,
-        char *value,
-        size_t value_size
-    );
-    int (*RemoveProperty)(const char *context, const char *name);
-
-    int (*LoadFile)(const char *path);
-
-    void (*DrawDiag)(void);
-
-    void (*Shutdown)(void);
-
-    int (*RenderContext)(
-        const char *name,
-        pui_Target *target
-    );
-
-    int (*SetInput)(const char *name, const pui_Input *input);
-    int (*HandleInput)(const char *name, const pui_InputEvent *event);
+    int (*Event)(pui_Event *event);
 };
 
 //pyrit. prefix

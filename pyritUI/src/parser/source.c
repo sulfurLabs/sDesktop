@@ -286,7 +286,22 @@ static pui_Source *SourceLoad(
         return NULL;
     }
 
-    s->statements = pui_ParseSource(s->path, s->text, &s->statementCount);
+    if (
+        !pui_ParseSourceText(
+            s->path,
+            s->text,
+            &s->statements,
+            &s->statementCount
+        )
+    ) {
+        printf("pui: failed to parse '%s'\n", s->path);
+
+        free(s->path);
+        free(s->text);
+        free(s);
+
+        return NULL;
+    }
 
     if (doc->sources)
     {
@@ -348,7 +363,7 @@ static const char *ImportSpec(const pui_Ast *ast)
     return NULL;
 }
 
-static void ExpandList(
+static int ExpandList(
     pui_Document *doc,
     pui_Ast **list,
     int count,
@@ -357,7 +372,7 @@ static void ExpandList(
     int *outCount
 );
 
-static void ExpandImports(
+static int ExpandImports(
     pui_Document *doc,
     pui_Ast *ast,
     int depth,
@@ -379,9 +394,7 @@ static void ExpandImports(
             ast->line
         );
 
-        pui_AstFree(ast);
-
-        return;
+        return 0;
     }
 
     childDepth = depth + 1;
@@ -396,33 +409,35 @@ static void ExpandImports(
             PUI_DEPTH_MAX
         );
 
-        pui_AstFree(ast);
-
-        return;
+        return 0;
     }
 
     source = SourceLoad(doc, ast->file, spec, &isNew);
 
-    if (source && isNew)
+    if (!source) return 0;
+
+    if (isNew)
     {
-        ExpandList(
-            doc,
-            source->statements,
-            source->statementCount,
-            childDepth,
-            out,
-            outCount
-        );
+        if (
+            !ExpandList(
+                doc,
+                source->statements,
+                source->statementCount,
+                childDepth,
+                out,
+                outCount
+            )
+        ) return 0;
 
         free(source->statements);
         source->statements = NULL;
         source->statementCount = 0;
     }
 
-    pui_AstFree(ast);
+    return 1;
 }
 
-static void ExpandList(
+static int ExpandList(
     pui_Document *doc,
     pui_Ast **list,
     int count,
@@ -434,38 +449,64 @@ static void ExpandList(
     {
         pui_Ast *ast = list[i];
 
+        if (!ast) continue;
+
+        //takes ownership fro mthe source list
+        list[i] = NULL;
+
         if (IsImport(ast))
         {
-            ExpandImports(doc, ast, depth, out, outCount);
+            int ok = ExpandImports(doc, ast, depth, out, outCount);
+
+            pui_AstFree(ast);
+
+            if (!ok) return 0;
 
             continue;
         }
 
         if (ast->blockCount > 0)
         {
-            pui_Ast **block = NULL;
-            int blockCount = 0;
+            pui_Ast **block = ast->block;
+            int blockCount = ast->blockCount;
+            pui_Ast **expanded = NULL;
+            int expandedCount = 0;
 
-            ExpandList(
-                doc,
-                ast->block,
-                ast->blockCount,
-                depth,
-                &block,
-                &blockCount
-            );
+            ast->block = NULL;
+            ast->blockCount = 0;
 
-            free(ast->block);
+            if (
+                !ExpandList(
+                    doc,
+                    block,
+                    blockCount,
+                    depth,
+                    &expanded,
+                    &expandedCount
+                )
+            ){
+                pui_AstListFree(block, blockCount);
+                pui_AstListFree(expanded, expandedCount);
+                pui_AstFree(ast);
 
-            ast->block = block;
-            ast->blockCount = blockCount;
+                return 0;
+            }
+
+            free(block);
+
+            ast->block = expanded;
+            ast->blockCount = expandedCount;
         }
 
         if (!ListAdd(out, outCount, ast))
         {
             pui_AstFree(ast);
+
+            return 0;
         }
     }
+
+    return 1;
 }
 
 pui_Document *pui_DocumentLoadFile(const char *path)
@@ -479,43 +520,40 @@ pui_Document *pui_DocumentLoadFile(const char *path)
     doc = calloc(1, sizeof(pui_Document));
     if (!doc) return NULL;
 
-    rootFile[0] = '\0';
-
-    if (NormalizePath(path, rootFile, PUI_PATH_MAX) <= 0)
-    {
-        rootFile[0] = '\0';
-    }
-
     root = SourceLoad(doc, NULL, path, &isNew);
 
     if (!root)
     {
-        free(doc);
+        pui_DocumentFree(doc);
 
         return NULL;
     }
 
-    ExpandList(
-        doc,
-        root->statements,
-        root->statementCount,
-        0,
-        &doc->statements,
-        &doc->statementCount
-    );
+    if (
+        !ExpandList(
+            doc,
+            root->statements,
+            root->statementCount,
+            0,
+            &doc->statements,
+            &doc->statementCount
+        )
+    ) {
+        pui_DocumentFree(doc);
+
+        return NULL;
+    }
 
     free(root->statements);
     root->statements = NULL;
     root->statementCount = 0;
 
-    current = doc;
-
     return doc;
 }
 
-void pui_DocumentRelease(void)
+void pui_DocumentFree(pui_Document *doc)
 {
-    pui_Document *doc = current;
+    //pui_Document *doc = current;
 
     if (!doc) return;
 
@@ -536,14 +574,55 @@ void pui_DocumentRelease(void)
         s = next;
     }
 
-    free(doc);
+    if (current == doc) current = NULL;
 
-    current = NULL;
+    free(doc);
+}
+
+void pui_DocumentRelease(void)
+{
+    pui_Document *doc = current;
+
+    if (!doc) return;
+
+    pui_DocumentFree(doc);
 }
 
 pui_Document *pui_DocumentCurrent(void)
 {
     return current;
+}
+
+void pui_DocumentSetCurrent(pui_Document *doc)
+{
+    current = doc;
+}
+
+int pui_DocumentRootFile(char *out, int max)
+{
+    size_t len;
+
+    if (!out || max <= 0) return 0;
+
+    out[0] = '\0';
+
+    len = strlen(rootFile);
+    if (len >= (size_t)max) return 0;
+
+    memcpy(out, rootFile, len + 1);
+
+    return 1;
+}
+void pui_DocumentSetRootFile(const char *path)
+{
+    rootFile[0] = '\0';
+
+    if (!path) return;
+
+    if (NormalizePath(path, rootFile, PUI_PATH_MAX) <= 0)
+    {
+        rootFile[0] = '\0';
+    }
 }
 
 pui_Ast **pui_DocumentStatements(pui_Document *doc, int *count)

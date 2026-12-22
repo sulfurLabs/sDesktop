@@ -48,6 +48,7 @@ typedef struct
 typedef struct pui_Resolve
 {
     const char *context;
+    struct pui_Context *owner; //instance doin the lookup
     int depth;
     const char *names[PUI_DEPTH_MAX];
     int nameCount;
@@ -56,7 +57,10 @@ typedef struct pui_Resolve
 void pui_ValueInit(pui_Value *v);
 void pui_ValueFree(pui_Value *v);
 
+struct pui_Context;
+
 void pui_ResolveInit(pui_Resolve *r, const char *context);
+void pui_ResolveInitContext(pui_Resolve *r, struct pui_Context *context);
 int pui_ValueResolve(pui_Resolve *r, const pui_Ast *ast, pui_Value *out);
 int pui_ValueResolveName(const char *context, const char *name, pui_Value *out);
 int pui_ValueParseText(const char *text, pui_Value *out);
@@ -81,14 +85,27 @@ int pui_DefineSet(
 int pui_DefineExists(const char *name);
 int pui_DefineString(const char *name, char *out, int max);
 
+typedef struct
+{
+    int count;
+
+    char names[PUI_DEFINES_MAX][PUI_NAME_MAX];
+    pui_Ast **exprs[PUI_DEFINES_MAX];
+    int exprCount[PUI_DEFINES_MAX];
+    pui_Ast **block[PUI_DEFINES_MAX];
+    int blockCount[PUI_DEFINES_MAX];
+} pui_DefineSnapshot;
+
 void pui_DefineClear(void);
+void pui_DefineSave(pui_DefineSnapshot *snapshot);
+void pui_DefineRestore(const pui_DefineSnapshot *snapshot);
 void pui_DefineDiag(void);
 int pui_DefineCount(void);
 const char *pui_DefineName(int index);
 
 int pui_ResolveLabel(
     const pui_Ast *expr,
-    const char *context,
+    struct pui_Context *context,
     char *out,
     int max
 );

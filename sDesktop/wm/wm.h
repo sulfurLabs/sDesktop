@@ -27,7 +27,7 @@
 
 #define WM_RESIZE_BORDER 6
 
-typedef struct
+typedef struct wm
 {
     window_t *windows[WINDOW_MAX];
     int count;
@@ -40,6 +40,10 @@ typedef struct
     int drag_win;
     int drag_offx;
     int drag_offy;
+
+    //window decoration pui routing
+    window_t *hover_win;
+    window_t *pressed_win;
 
     //(corner/edge) resizing
     int resizing;
@@ -64,6 +68,7 @@ window_t *WMCreateWindow(
     int client_height
 );
 void WMDestroyWindow(wm_t *wm, window_t *win);
+void WMWindowHidden(wm_t *wm, window_t *win);
 void WMCompositeRegion(wm_t *wm, int x, int y, int w, int h);
 void WMComposite(wm_t *wm);
 void WMBlitWindow(wm_t *wm, window_t *win);

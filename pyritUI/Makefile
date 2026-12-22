@@ -38,7 +38,9 @@ PARSER_SRCS := src/parser/parse.c       \
         src/text/utf8.c                 \
         src/text/font.c                 \
         src/text/render.c               \
-        src/pui.c
+        src/pui.c                       \
+        src/event.c                     \
+        src/damage.c
 
 HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h
 

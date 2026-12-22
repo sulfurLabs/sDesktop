@@ -10,5 +10,6 @@
 #pragma once
 
 #define S5_ABI_VERSION 0x0001 //0.1
+#define S5_ABI_NAME "s5Sr2901"
 
 int sdCheckABI(void);

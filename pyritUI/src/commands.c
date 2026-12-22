@@ -252,6 +252,7 @@ static int IsRetainedCall(const pui_Ast *ast)
 static int ResolveArgs(pui_Call *call)
 {
     pui_Resolve resolve;
+    int ok = 1;
 
     if (!call->ast || call->ast->argCount == 0) return 1;
 
@@ -269,10 +270,7 @@ static int ResolveArgs(pui_Call *call)
         pui_ValueInit(&call->args[i]);
     }
 
-    pui_ResolveInit(
-        &resolve,
-        call->context ? call->context->name : NULL
-    );
+    pui_ResolveInitContext(&resolve, call->context);
 
     for (int i = 0; i < call->argCount; i++)
     {
@@ -288,10 +286,12 @@ static int ResolveArgs(pui_Call *call)
                 i + 1,
                 call->ast->text
             );
+
+            ok = 0;
         }
     }
 
-    return 1;
+    return ok;
 }
 
 //element args have the property calls and real values
@@ -346,10 +346,9 @@ static int PrepareElement(pui_Call *call, pui_Element *element)
     }
 
     pui_Resolve resolve;
-    pui_ResolveInit(
-        &resolve,
-        call->context ? call->context->name : NULL
-    );
+    int ok = 1;
+
+    pui_ResolveInitContext(&resolve, call->context);
 
     for (int i = 0; i < ast->argCount; i++)
     {
@@ -365,12 +364,14 @@ static int PrepareElement(pui_Call *call, pui_Element *element)
                 i + 1,
                 ast->text
             );
+
+            ok = 0;
         }
 
         at++;
     }
 
-    return 1;
+    return ok;
 }
 
 static void FreeCall(pui_Call *call)
@@ -600,7 +601,7 @@ int pui_Dispatch(
         {
             if (!IsRetainedCall(ast->args[i])) continue;
 
-            pui_Dispatch(&child, ast->args[i], NULL);
+            if (!pui_Dispatch(&child, ast->args[i], NULL)) ok = 0;
         }
     }
 
@@ -622,7 +623,11 @@ int pui_Dispatch(
 
             for (int i = 0; i < ast->blockCount; i++)
             {
-                pui_Dispatch(&child, ast->block[i], NULL);
+                if (!pui_Dispatch(&child, ast->block[i], NULL))
+                {
+                    ok = 0;
+                    break;
+                }
             }
         }
     }

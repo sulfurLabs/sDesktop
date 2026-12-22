@@ -16,6 +16,7 @@
 
 #include "cfg.h"
 #include "commands.h"
+#include "gen.h"
 #include "parser/parse.h"
 #include "parser/context.h"
 #include "parser/node.h"
@@ -24,19 +25,7 @@
 #include "parser/source.h"
 #include "text/font.h"
 
-int pui_SetProperty(
-    const char *context,
-    const char *name,
-    const char *value
-){
-    pui_Context *c = pui_ContextFind(context);
-
-    if (!c) return 0;
-
-    return pui_ContextPropertySet(c, name, value);
-}
-
-static int GetArrayItem(
+int GetArrayItem(
     const char *context,
     const char *value,
     size_t index,
@@ -67,7 +56,7 @@ done:
 }
 
 //splits [index] (optional trailing) from the property name
-static int SplitPropertyName(
+int SplitPropertyName(
     const char *name,
     char *base,
     size_t base_size,
@@ -128,107 +117,113 @@ static int SplitPropertyName(
     return 1;
 }
 
-int pui_GetProperty(
-    const char *context,
+int PropertyAffectsLayout(const char *name)
+{
+    pui_Cmd *cmd = pui_Find(name);
+
+    //unknown commands change
+    // the bounds noone checked
+    if (!cmd || !cmd->style) return 1;
+
+    return (cmd->style & PUI_STYLE_GEOMETRY) != 0;
+}
+
+int DefinePropertyGet(
     const char *name,
-    char *value,
-    size_t value_size
+    size_t index,
+    int has_index,
+    char *out,
+    size_t out_size
 ){
-    pui_Context *c;
-    const char *property;
-    char base[PUI_NAME_MAX];
-    size_t index;
-    int has_index;
-    size_t len;
+    pui_Value root;
+    int ok = 0;
 
-    if (!value || !value_size) return 0;
+    if (!name || !out || !out_size) return 0;
+    if (out_size > (size_t)INT_MAX) return 0;
 
-    if (!SplitPropertyName
-        (
-            name,
-            base,
-            sizeof(base),
-            &index,
-            &has_index
-        )
-    ) return 0;
+    out[0] = '\0';
 
-    c = pui_ContextFind(context);
-    if (!c) return 0;
+    pui_ValueInit(&root);
 
-    property = pui_ContextPropertyGet(c, base);
-    if (!property) return 0;
+    if (!pui_ValueResolveName(NULL, name, &root)) goto done;
 
     if (has_index)
     {
-        return GetArrayItem(
-            context,
-            property,
-            index,
-            value,
-            value_size
+        pui_Array array;
+
+        if (!pui_ValueArray(&root, &array)) goto done;
+        if (index >= (size_t)array.count) goto done;
+
+        ok = pui_ValueString(
+            array.items[index],
+            out,
+            (int)out_size
         );
     }
+    else
+    {
+        ok = pui_ValueString(&root, out, (int)out_size);
+    }
 
-    len = strlen(property);
-    if (len >= value_size) return 0;
+    if (!ok) out[0] = '\0';
 
-    memcpy(value, property, len + 1);
+done:
+    pui_ValueFree(&root);
 
-    return 1;
+    return ok;
 }
 
-int pui_RemoveProperty(const char *context, const char *name)
-{
-    pui_Context *c = pui_ContextFind(context);
-
-    if (!c) return 0;
-
-    return pui_ContextPropertyRemove(c, name);
-}
-
-//renders a context directly from the tree (with runtime properties)
-// also nothing is saved after this function
-// rendering of same named context doesnt work yet tho
-int pui_RenderContext(
-    const char *name,
-    pui_Target *target
+int RenderContext(
+    pui_Context *c,
+    pui_Target *target,
+    pui_EventResult *result
 ){
-    pui_Context *c;
+    long long x1;
+    long long y1;
+    long long x2;
+    long long y2;
     int dx;
     int dy;
     int dw;
     int dh;
+    int wasLaidOut;
 
-    if (!name || !name[0]) return 0;
-    if (strlen(name) >= PUI_NAME_MAX) return 0;
+    if (!c || !c->root) return 0;
     if (!target || !target->fp) return 0;
     if (target->w <= 0 || target->h <= 0) return 0;
 
     //needs a real stride
     if (target->stride < target->w) return 0;
+    if ((size_t)target->stride > (size_t)-1 / (size_t)target->h)
+    {
+        return 0;
+    }
 
-    c = pui_ContextFind(name);
-    if (!c || !c->root) return 0;
+    wasLaidOut = c->laidOut;
 
     //only draw this area
-    dx = target->dx;
-    dy = target->dy;
-    dw = target->dw;
-    dh = target->dh;
+    if (target->dw <= 0 || target->dh <= 0) return 1;
 
-    if (dw <= 0 || dh <= 0) return 1;
+    x1 = target->dx;
+    y1 = target->dy;
+    x2 = x1 + (long long)target->dw;
+    y2 = y1 + (long long)target->dh;
 
-    if (dx < 0) { dw += dx; dx = 0; }
-    if (dy < 0) { dh += dy; dy = 0; }
-    if (dx + dw > target->w) dw = target->w - dx;
-    if (dy + dh > target->h) dh = target->h - dy;
-    if (dw <= 0 || dh <= 0) return 1;
+    if (x1 < 0) x1 = 0;
+    if (y1 < 0) y1 = 0;
+    if (x2 > target->w) x2 = target->w;
+    if (y2 > target->h) y2 = target->h;
+    if (x2 <= x1 || y2 <= y1) return 1;
+
+    dx = (int)x1;
+    dy = (int)y1;
+    dw = (int)(x2 - x1);
+    dh = (int)(y2 - y1);
 
     pui_RenderTree(
         c->root,
         target,
-        c->name,
+        c,
         dx,
         dy,
         dw,
@@ -237,6 +232,21 @@ int pui_RenderContext(
 
     //rects are ready for input now
     c->laidOut = 1;
+
+    if (result)
+    {
+        result->change = PUI_CHANGE_PAINT;
+
+        if (!wasLaidOut)
+        {
+            result->change |= PUI_CHANGE_LAYOUT;
+            DamageFull(result);
+        }
+        else
+        {
+            DamageAdd(result, (pui_Rect){ dx, dy, dw, dh });
+        }
+    }
 
     return 1;
 }
@@ -340,45 +350,79 @@ static int NodeOnPath(const pui_Node *n, const pui_Node *want)
 
 static void HoverStyleBits(
     const pui_Node *n,
-    int *redraw,
+    pui_EventResult *result,
     int *geometry
 ){
     unsigned int bits = pui_NodeHoverStyle(n);
 
     if (!bits) return;
 
-    *redraw = 1;
+    if (result) result->change |= PUI_CHANGE_PAINT;
 
-    if (bits & PUI_STYLE_GEOMETRY) *geometry = 1;
-}
-
-int pui_SetInput(const char *name, const pui_Input *input)
-{
-    pui_Context *c = pui_ContextFind(name);
-
-    if (!c) return 0;
-
-    if (!input)
+    if (bits & PUI_STYLE_GEOMETRY)
     {
-        //no callbacks means no hover or press
-        memset(&c->input, 0, sizeof(c->input));
+        *geometry = 1;
 
-        c->hovered = NULL;
-        c->pressed = NULL;
-
-        if (c->root) pui_NodeHoverClear(c->root);
-
-        return 1;
+        return;
     }
 
-    c->input = *input;
-
-    return 1;
+    DamageNode(result, n);
 }
 
-int pui_HandleInput(const char *name, const pui_InputEvent *event)
-{
-    pui_Context *c;
+void ClearHoverDamage(
+    pui_Node *n,
+    pui_EventResult *result,
+    int laidOut,
+    int *activity,
+    int *geometry,
+    int *unknown
+){
+    //drop hovered flags
+    for (; n; n = n->next)
+    {
+        if (n->hovered)
+        {
+            unsigned int bits = pui_NodeHoverStyle(n);
+
+            if (bits)
+            {
+                *activity = 1;
+
+                if (result) result->change |= PUI_CHANGE_PAINT;
+
+                if (bits & PUI_STYLE_GEOMETRY)
+                {
+                    *geometry = 1;
+                }
+                else if (!laidOut)
+                {
+                    *unknown = 1;
+                }
+                else
+                {
+                    DamageNode(result, n);
+                }
+            }
+
+            n->hovered = 0;
+        }
+
+        ClearHoverDamage(
+            n->kids,
+            result,
+            laidOut,
+            activity,
+            geometry,
+            unknown
+        );
+    }
+}
+
+int HandleInputContext(
+    pui_Context *c,
+    const pui_InputEvent *event,
+    pui_EventResult *result
+){
     pui_Node *hit;
     pui_Node *prev;
     pui_Node *pressed;
@@ -386,16 +430,36 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
     int redraw = 0;
     int geometry = 0;
 
-    if (!name || !event) return PUI_INPUT_IGNORED;
-
-    c = pui_ContextFind(name);
-    if (!c) return PUI_INPUT_IGNORED;
+    if (!c || !event) return PUI_INPUT_IGNORED;
 
     //no render yet
-    if (!c->laidOut) return PUI_INPUT_IGNORED;
+    if (!c->laidOut)
+    {
+        //still allow clearing stale state without reporting a change
+        if (event->type == PUI_INPUT_POINTER_MOVE)
+        {
+            if (c->root) pui_NodeHoverClear(c->root);
+            c->hovered = NULL;
+        }
+        else if (
+            event->type == PUI_INPUT_POINTER_BUTTON &&
+            event->button == PUI_INPUT_BUTTON_LEFT &&
+            !event->pressed
+        ) {
+            c->pressed = NULL;
+        }
+
+        return PUI_INPUT_IGNORED;
+    }
 
     if (event->type == PUI_INPUT_POINTER_MOVE)
     {
+        pui_Input input = c->input;
+        char prevId[PUI_ID_MAX];
+        char hitId[PUI_ID_MAX];
+        int hasPrev = 0;
+        int hasHit = 0;
+
         hit = InputFindNode(c, event->x, event->y, 0);
         prev = c->hovered;
 
@@ -408,7 +472,7 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
             if (!n->hovered) continue;
 
             n->hovered = 0;
-            HoverStyleBits(n, &redraw, &geometry);
+            HoverStyleBits(n, result, &geometry);
         }
         //stay hovered with kids
         for (n = hit; n && n != c->root; n = n->parent)
@@ -417,23 +481,45 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
             if (n->hovered) continue;
 
             n->hovered = 1;
-            HoverStyleBits(n, &redraw, &geometry);
+            HoverStyleBits(n, result, &geometry);
+        }
+
+        if (prev)
+        {
+            snprintf(prevId, sizeof(prevId), "%s", prev->id);
+            hasPrev = 1;
+        }
+        if (hit)
+        {
+            snprintf(hitId, sizeof(hitId), "%s", hit->id);
+            hasHit = 1;
         }
 
         c->hovered = hit;
 
         if (geometry) c->laidOut = 0;
 
-        if (prev && c->input.OnHover)
+        // removes node pointers after here because callbacks maybe change the tree
+        if (hasPrev && input.OnHover)
         {
-            c->input.OnHover(prev->id, 0, c->input.user);
+            input.OnHover(prevId, 0, input.user);
         }
-        if (hit && c->input.OnHover)
+        if (hasHit && input.OnHover)
         {
-            c->input.OnHover(hit->id, 1, c->input.user);
+            input.OnHover(hitId, 1, input.user);
         }
 
-        return redraw ? PUI_INPUT_REDRAW : PUI_INPUT_HANDLED;
+        if (result && !c->laidOut)
+        {
+            result->change |= PUI_CHANGE_LAYOUT | PUI_CHANGE_PAINT;
+            DamageFull(result);
+        }
+
+        return
+            result && result->change != PUI_CHANGE_NONE
+            ? PUI_INPUT_REDRAW
+            : PUI_INPUT_HANDLED
+        ;
     }
     if (event->type == PUI_INPUT_POINTER_BUTTON)
     {
@@ -443,6 +529,10 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
         if (event->pressed)
         {
             c->pressed = InputFindNode(c, event->x, event->y, 1);
+
+            //buttons hold the press
+            if (c->pressed) return PUI_INPUT_CAPTURED;
+
             return PUI_INPUT_HANDLED;
         }
 
@@ -453,6 +543,7 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
         //only the release on the same button counts
         if (pressed && pressed == hit)
         {
+            pui_Input input = c->input;
             char id[PUI_ID_MAX];
             const pui_Ast *action = hit->onClick;
             int redraw;
@@ -463,21 +554,29 @@ int pui_HandleInput(const char *name, const pui_InputEvent *event)
 
             if (action) pui_RunAction(c, action);
 
-            //invalidates layout
-            redraw = !c->laidOut;
-
-            if (c->input.OnClick)
+            if (input.OnClick)
             {
-                c->input.OnClick(id, c->input.user);
+                input.OnClick(id, input.user);
             }
 
-            return redraw ? PUI_INPUT_REDRAW : PUI_INPUT_HANDLED;
+            //invalidates layout
+            if (!c->laidOut && result)
+            {
+                result->change |= PUI_CHANGE_LAYOUT | PUI_CHANGE_PAINT;
+                DamageFull(result);
+            }
+
+            return
+                result && result->change != PUI_CHANGE_NONE
+                ? PUI_INPUT_REDRAW
+                : PUI_INPUT_HANDLED
+            ;
         }
 
         return PUI_INPUT_HANDLED;
     }
 
-    return 0;
+    return PUI_INPUT_IGNORED;
 }
 
 static void DumpSize(const pui_Size *s)
@@ -498,7 +597,7 @@ static void DumpSize(const pui_Size *s)
 
 static void DumpNodes(
     const pui_Node *n,
-    const char *context,
+    pui_Context *context,
     int depth
 ){
     for (; n; n = n->next)
@@ -547,7 +646,7 @@ static void DumpNodes(
     }
 }
 
-void pui_DrawDiag(void)
+void DrawDiag(void)
 {
     pui_Document *doc = pui_DocumentCurrent();
 
@@ -562,7 +661,11 @@ void pui_DrawDiag(void)
 
     for (pui_Context *c = pui_ContextFirst(); c; c = c->next)
     {
-        printf("pui: context '%s'\n", c->name);
+        printf("pui: context '%s'", c->name);
+
+        if (!c->definition) printf(" runtime");
+
+        printf("\n");
 
         for (pui_Property *p = c->properties; p; p = p->next)
         {
@@ -574,11 +677,11 @@ void pui_DrawDiag(void)
             printf("pui:   runtime %s.%s = %s\n", c->name, p->name, p->value);
         }
 
-        DumpNodes(c->root, c->name, 2);
+        DumpNodes(c->root, c, 2);
     }
 }
 
-void pui_Shutdown(void)
+void Shutdown(void)
 {
     pui_FontClear();
     pui_ContextClear();
@@ -587,7 +690,7 @@ void pui_Shutdown(void)
     pui_ResetResourceRoot();
 }
 
-const struct pyrit pyrit =
+/*const struct pyrit pyrit =
 {
     .Init = pui_Init,
     .SetProperty = pui_SetProperty,
@@ -601,3 +704,4 @@ const struct pyrit pyrit =
     .DrawDiag = pui_DrawDiag,
     .Shutdown = pui_Shutdown
 };
+*/

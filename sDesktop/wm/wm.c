@@ -62,9 +62,18 @@ void WMUnInit(wm_t *wm)
 {
     if (!wm) return;
 
+    wm->hover_win = NULL;
+    wm->pressed_win = NULL;
+
     for (int i = 0; i < wm->count; i++)
     {
-        WindowDestroy(wm->windows[i]);
+        window_t *win = wm->windows[i];
+
+        if (!win) continue;
+
+        win->wm = NULL;
+        WindowDestroy(win);
+        wm->windows[i] = NULL;
     }
 
     wm->count = 0;
@@ -77,14 +86,27 @@ window_t *WMCreateWindow(
     int client_width,
     int client_height
 ){
+    int id;
+
     if (!wm) return NULL;
     if (wm->count >= WINDOW_MAX) return NULL;
 
-    window_t *win = WindowCreate(x, y, client_width, client_height);
+    //before first decor render
+    id = next_id;
+    window_t *win = WindowCreate(
+        id,
+        x,
+        y,
+        client_width,
+        client_height
+    );
+
     if (!win) return NULL;
 
-    win->id = next_id++;
+    next_id++;
+    win->id = id;
     win->comp = wm->comp;
+    win->wm = wm;
     wm->windows[wm->count] = win;
     wm->count++;
 
@@ -92,6 +114,19 @@ window_t *WMCreateWindow(
     WindowDamage(win);
 
     return win;
+}
+
+static void WMClearWindowRefs(wm_t *wm, window_t *win)
+{
+    if (!wm || !win) return;
+
+    if (wm->hover_win == win) wm->hover_win = NULL;
+    if (wm->pressed_win == win) wm->pressed_win = NULL;
+}
+
+void WMWindowHidden(wm_t *wm, window_t *win)
+{
+    WMClearWindowRefs(wm, win);
 }
 
 void WMDestroyWindow(wm_t *wm, window_t *win)
@@ -113,6 +148,8 @@ void WMDestroyWindow(wm_t *wm, window_t *win)
                 );
             }
 
+            WMClearWindowRefs(wm, win);
+            win->wm = NULL;
             WindowDestroy(win);
 
             for (int j = i; j < wm->count - 1; j++)
@@ -615,6 +652,140 @@ static int WMResizeWindow(wm_t *wm, int mx, int my)
     return 1;
 }
 
+static int WMWindowListed(wm_t *wm, window_t *win)
+{
+    if (!wm || !win) return 0;
+
+    for (int i = 0; i < wm->count; i++)
+    {
+        if (wm->windows[i] == win) return 1;
+    }
+
+    return 0;
+}
+
+static void WMPuiMove(window_t *win, int mx, int my)
+{
+    pui_InputEvent ev;
+
+    if (!win || !win->visible) return;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = PUI_INPUT_POINTER_MOVE;
+    ev.x = mx - win->x;
+    ev.y = my - win->y;
+    WindowHandleInput(win, &ev);
+}
+
+static void WMPuiLeave(window_t *win)
+{
+    pui_InputEvent ev;
+
+    if (!win) return;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = PUI_INPUT_POINTER_MOVE;
+    ev.x = -1;
+    ev.y = -1;
+    WindowHandleInput(win, &ev);
+}
+
+static void WMRouteWindowMove(wm_t *wm, int mx, int my)
+{
+    window_t *target = NULL;
+    window_t *hit;
+
+    if (!wm) return;
+
+    hit = WMWindowAt(wm, mx, my);
+    if (hit && WindowDecorationContains(hit, mx, my)) target = hit;
+
+    //drop dead hidden refs firts
+    if (
+        wm->hover_win &&
+        (
+            !WMWindowListed(wm, wm->hover_win) ||
+            !wm->hover_win->visible
+        )
+    ){
+        wm->hover_win = NULL;
+    }
+
+    if (wm->hover_win && wm->hover_win != target)
+    {
+        WMPuiLeave(wm->hover_win);
+        wm->hover_win = NULL;
+    }
+
+    if (target)
+    {
+        wm->hover_win = target;
+        WMPuiMove(target, mx, my);
+    }
+}
+
+static int WMPuiPress(wm_t *wm, window_t *win, int mx, int my)
+{
+    pui_InputEvent ev;
+    int status;
+
+    if (!wm || !win) return 0;
+    if (!WindowDecorationContains(win, mx, my)) return 0;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = PUI_INPUT_POINTER_BUTTON;
+    ev.x = mx - win->x;
+    ev.y = my - win->y;
+    ev.button = PUI_INPUT_BUTTON_LEFT;
+    ev.pressed = 1;
+
+    status = WindowHandleInput(win, &ev);
+    if (status != PUI_INPUT_CAPTURED) return 0;
+
+    wm->pressed_win = win;
+
+    return 1;
+}
+
+static void WMPuiRelease(wm_t *wm, int mx, int my)
+{
+    window_t *win;
+    pui_InputEvent ev;
+
+    if (!wm) return;
+
+    win = wm->pressed_win;
+    if (!win) return;
+
+    if (WMWindowListed(wm, win) && win->visible)
+    {
+        memset(&ev, 0, sizeof(ev));
+        ev.type = PUI_INPUT_POINTER_BUTTON;
+        ev.x = mx - win->x;
+        ev.y = my - win->y;
+        ev.button = PUI_INPUT_BUTTON_LEFT;
+        ev.pressed = 0;
+        WindowHandleInput(win, &ev);
+    }
+
+    wm->pressed_win = NULL;
+}
+
+static void WMPuiCancel(window_t *win)
+{
+    pui_InputEvent ev;
+
+    if (!win) return;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = PUI_INPUT_POINTER_BUTTON;
+    ev.x = -1;
+    ev.y = -1;
+    ev.button = PUI_INPUT_BUTTON_LEFT;
+    ev.pressed = 0;
+    WindowHandleInput(win, &ev);
+}
+
 void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
 {
     if (!wm || !ev) return;
@@ -624,45 +795,66 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
         if (ev->value) //left button down
         {
             window_t *win = WMWindowAt(wm, mx, my);
+
+            //drops older presses
+            if (wm->pressed_win)
+            {
+                window_t *old = wm->pressed_win;
+
+                wm->pressed_win = NULL;
+
+                if (WMWindowListed(wm, old)) WMPuiCancel(old);
+            }
+
+            //a press should always stop draging or resizing
+            wm->dragging = 0;
+            wm->drag_win = -1;
+            wm->resizing = 0;
+            wm->resize_win = -1;
+            wm->resize_dir = WM_RESIZE_NONE;
+
             if (win)
             {
                 int dir;
+                int captured;
+
+                captured = WMPuiPress(wm, win, mx, my);
 
                 //now bring clicked window to front
                 WMBringToFront(wm, win);
                 WindowDamage(win);
 
-                dir = WMResizeDirection(win, mx, my);
-
-                wm->dragging = 0;
-                wm->drag_win = -1;
-                wm->resizing = 0;
-                wm->resize_win = -1;
-                wm->resize_dir = WM_RESIZE_NONE;
-
-                if (dir != WM_RESIZE_NONE)
+                //a pui button keeps this press
+                if (!captured)
                 {
-                    wm->resizing = 1;
-                    wm->resize_win = wm->count - 1;
-                    wm->resize_dir = dir;
-                    wm->resize_mouse_x = mx;
-                    wm->resize_mouse_y = my;
-                    wm->resize_win_x = win->x;
-                    wm->resize_win_y = win->y;
-                    wm->resize_outer_width = win->outer_width;
-                    wm->resize_outer_height = win->outer_height;
-                }
-                else
-                {
-                    wm->dragging = 1;
-                    wm->drag_offx = mx - win->x;
-                    wm->drag_offy = my - win->y;
-                    wm->drag_win = wm->count - 1;
+                    dir = WMResizeDirection(win, mx, my);
+
+                    if (dir != WM_RESIZE_NONE)
+                    {
+                        wm->resizing = 1;
+                        wm->resize_win = wm->count - 1;
+                        wm->resize_dir = dir;
+                        wm->resize_mouse_x = mx;
+                        wm->resize_mouse_y = my;
+                        wm->resize_win_x = win->x;
+                        wm->resize_win_y = win->y;
+                        wm->resize_outer_width = win->outer_width;
+                        wm->resize_outer_height = win->outer_height;
+                    }
+                    else
+                    {
+                        wm->dragging = 1;
+                        wm->drag_offx = mx - win->x;
+                        wm->drag_offy = my - win->y;
+                        wm->drag_win = wm->count - 1;
+                    }
                 }
             }
         }
         else //left button up
         {
+            WMPuiRelease(wm, mx, my);
+
             wm->dragging = 0;
             wm->drag_win = -1;
             wm->resizing = 0;
@@ -694,5 +886,6 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
         }
 
         WMUpdateCursor(wm, mx, my);
+        WMRouteWindowMove(wm, mx, my);
     }
 }

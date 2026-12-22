@@ -25,15 +25,30 @@ typedef struct pui_Property
 
 typedef struct pui_Context
 {
-    char name[PUI_NAME_MAX];
+    char name[PUI_NAME_MAX]; //context name
+    char scope[PUI_NAME_MAX]; //logical pui namespace
+
+    //shared loaded definition
+    // / owner runtime state
+    int definition;
+    const void *owner;
+
     pui_Node *root;
     pui_Property *properties;
     pui_Property *runtime;
 
-    //auto id is fresh per context btw
+    //runtime point to definition
+    struct pui_Context *template;
+
+    //definition
+    int templateDefined;
+    struct pui_Ast **templateBlock;
+    int templateBlockCount;
+
+    //auto id is fresh per runtime
     int nodes;
 
-    //per context input stuff
+    //per runtime input stuff
     pui_Input input;
     pui_Node *hovered;
     pui_Node *pressed;
@@ -45,12 +60,19 @@ typedef struct pui_Context
 struct pui_Call;
 
 pui_Context *pui_ContextFirst(void);
-pui_Context *pui_ContextFind(const char *name);
+pui_Context *pui_ContextLast(void);
+void pui_ContextSetList(pui_Context *first, pui_Context *last);
+void pui_ContextFreeList(pui_Context *first);
+pui_Context *pui_ContextDefinition(const char *name);
 pui_Context *pui_ContextUse(const char *name);
+pui_Context *pui_ContextRuntimeUse(const char *name, const void *owner);
+
+int pui_ContextRuntimeRelease(const char *name, const void *owner);
 
 void pui_ContextClear(void);
 
 const char *pui_ContextPropertyGet(pui_Context *c, const char *name);
+const char *pui_ContextPropertyFallbackGet(pui_Context *c, const char *name);
 int pui_ContextPropertySet(pui_Context *c, const char *name, const char *value);
 int pui_ContextPropertySetDefault(pui_Context *c, const char *name, const char *value);
 int pui_ContextPropertyRemove(pui_Context *c, const char *name);

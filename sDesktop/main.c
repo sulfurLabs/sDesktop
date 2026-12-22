@@ -169,6 +169,8 @@ int main(void)
     }
 
     DesktopLoop: {
+        int desktopPressed = 0;
+
         #ifdef EVENT_DEBUG
             int dbgTick = 0;
         #endif
@@ -283,15 +285,57 @@ int main(void)
 
                     WMHandleInput(&wm, &ev, cursor.x, cursor.y);
 
-                    if (!WMWindowAt(&wm, cursor.x, cursor.y) && ev.code == 1)
+                    if (ev.code == 1)
                     {
-                        pui_InputEvent puiEv = { 0 };
-                        puiEv.type = PUI_INPUT_POINTER_BUTTON;
-                        puiEv.x = cursor.x;
-                        puiEv.y = cursor.y;
-                        puiEv.button = PUI_INPUT_BUTTON_LEFT;
-                        puiEv.pressed = ev.value ? 1 : 0;
-                        PyritUIDesktopInput(&comp, &puiEv);
+                        int covered = WMWindowAt(&wm, cursor.x, cursor.y) != NULL;
+
+                        if (ev.value)
+                        {
+                            //a new press drops any older desktop capture
+                            if (desktopPressed)
+                            {
+                                pui_InputEvent cancel = { 0 };
+
+                                cancel.type = PUI_INPUT_POINTER_BUTTON;
+                                cancel.x = -1;
+                                cancel.y = -1;
+                                cancel.button = PUI_INPUT_BUTTON_LEFT;
+                                cancel.pressed = 0;
+                                PyritUIDesktopInput(&comp, &cancel);
+                                desktopPressed = 0;
+                            }
+                            if (!covered)
+                            {
+                                pui_InputEvent puiEv = { 0 };
+                                int status;
+
+                                puiEv.type = PUI_INPUT_POINTER_BUTTON;
+                                puiEv.x = cursor.x;
+                                puiEv.y = cursor.y;
+                                puiEv.button = PUI_INPUT_BUTTON_LEFT;
+                                puiEv.pressed = 1;
+
+                                status = PyritUIDesktopInput(&comp, &puiEv);
+
+                                if (status == PUI_INPUT_CAPTURED)
+                                {
+                                    desktopPressed = 1;
+                                }
+                            }
+                        }
+                        else if (desktopPressed || !covered)
+                        {
+                            //captured releases always go back to the desktop
+                            pui_InputEvent puiEv = { 0 };
+
+                            puiEv.type = PUI_INPUT_POINTER_BUTTON;
+                            puiEv.x = cursor.x;
+                            puiEv.y = cursor.y;
+                            puiEv.button = PUI_INPUT_BUTTON_LEFT;
+                            puiEv.pressed = 0;
+                            PyritUIDesktopInput(&comp, &puiEv);
+                            desktopPressed = 0;
+                        }
                     }
                 }
                 else if (ev.type == EV_KEY)
@@ -334,6 +378,15 @@ int main(void)
     }
 
     DesktopIpcUnInit();
+    WMUnInit(&wm);
+
+    {
+        pui_Event event = { 0 };
+
+        event.type = PUI_EVENT_SHUTDOWN;
+        pyrit.Event(&event);
+    }
+
     CompUnInit(&comp);
     return 0;
 }

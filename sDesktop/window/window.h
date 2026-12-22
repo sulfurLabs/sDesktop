@@ -19,6 +19,8 @@
 // pyritUI should just replace the last lines with "..."
 #define WINDOW_TITLE_MAX 64
 
+struct wm;
+
 typedef struct
 {
     int id;
@@ -51,6 +53,7 @@ typedef struct
     int client_height;
 
     compositor_t *comp;
+    struct wm *wm; //owner for input state cleanup
 
     /*int dirty;
     int dx;
@@ -59,7 +62,7 @@ typedef struct
     int dh;*/
 } window_t;
 
-window_t *WindowCreate(int x, int y, int client_width, int client_height);
+window_t *WindowCreate(int id, int x, int y, int client_width, int client_height);
 void WindowDestroy(window_t *win);
 
 void WindowPutPixel(window_t *win, int x, int y, uint32_t color);
@@ -79,5 +82,9 @@ void WindowHide(window_t *win);
 
 int WindowResize(window_t *win, int client_width, int client_height);
 int WindowSetTitle(window_t *win, const char *title);
+
+int WindowResetContext(window_t *win);
+int WindowDecorationContains(const window_t *win, int x, int y);
+int WindowHandleInput(window_t *win, const pui_InputEvent *event);
 
 #endif

@@ -15,10 +15,12 @@
 #include "node.h"
 #include "value.h"
 
+struct pui_Context;
+
 void pui_RenderTree(
     pui_Node *root,
     pui_Target *t,
-    const char *context,
+    struct pui_Context *context,
     int sx,
     int sy,
     int sw,

@@ -13,6 +13,7 @@
 #include <pui.h>
 
 #include "render.h"
+#include "context.h"
 #include "exec.h"
 #include "value.h"
 #include "../commands.h"
@@ -24,7 +25,7 @@ typedef struct
 {
     pui_Target *t;
 
-    const char *context;
+    pui_Context *context;
     //const pui_Args *args;
 
     //the damage region on screen
@@ -704,7 +705,7 @@ static void RenderNode(
 void pui_RenderTree(
     pui_Node *root,
     pui_Target *t,
-    const char *context,
+    pui_Context *context,
     int sx,
     int sy,
     int sw,
@@ -720,6 +721,7 @@ void pui_RenderTree(
 
     stride = t->stride;
     if (stride < t->w) return;
+    if ((size_t)stride > (size_t)-1 / (size_t)t->h) return;
 
     l.t = t;
     l.context = context;

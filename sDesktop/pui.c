@@ -24,6 +24,60 @@ static char PyritUIPath[256];
 static int DesktopPropInit;
 static int DesktopPropWidth;
 static int DesktopPropHeight;
+static int DesktopOwner;
+
+static int DesktopSetProperty(const char *name, const char *value)
+{
+    pui_Event event = { 0 };
+
+    event.type = PUI_EVENT_SET_PROPERTY;
+    event.context = "Desktop";
+    event.owner = &DesktopOwner;
+    event.request.set_property.name = name;
+    event.request.set_property.value = value;
+
+    return pyrit.Event(&event);
+}
+
+static int DesktopSetInput(const pui_Input *input)
+{
+    pui_Event event = { 0 };
+
+    event.type = PUI_EVENT_SET_INPUT;
+    event.context = "Desktop";
+    event.owner = &DesktopOwner;
+    event.request.set_input.input = input;
+
+    return pyrit.Event(&event);
+}
+
+static int DesktopInit(void)
+{
+    pui_Event event = { 0 };
+
+    event.type = PUI_EVENT_INIT;
+
+    return pyrit.Event(&event);
+}
+
+static int DesktopLoad(const char *path)
+{
+    pui_Event event = { 0 };
+
+    event.type = PUI_EVENT_LOAD;
+    event.request.load.path = path;
+
+    return pyrit.Event(&event);
+}
+
+static void DesktopDiag(void)
+{
+    pui_Event event = { 0 };
+
+    event.type = PUI_EVENT_DIAGNOSTICS;
+
+    pyrit.Event(&event);
+}
 
 //temporary
 static void DesktopOnClick(const char *id, void *user)
@@ -67,9 +121,9 @@ void PyritUIDesktopSync(compositor_t *comp)
     snprintf(pixels, sizeof(pixels), "%d", w * h);
 
     if (
-        pyrit.SetProperty("Desktop", "width", width) &&
-        pyrit.SetProperty("Desktop", "height", height) &&
-        pyrit.SetProperty("Desktop", "pixels", pixels)
+        DesktopSetProperty("width", width) &&
+        DesktopSetProperty("height", height) &&
+        DesktopSetProperty("pixels", pixels)
     ){
         pui_Input input =
         {
@@ -78,30 +132,70 @@ void PyritUIDesktopSync(compositor_t *comp)
             .user = comp
         };
 
-        pyrit.SetInput("Desktop", &input);
+        DesktopSetInput(&input);
         DesktopPropInit = 1;
         DesktopPropWidth = w;
         DesktopPropHeight = h;
     }
 }
 
-void PyritUIDesktopInput(compositor_t *comp, const pui_InputEvent *event)
-{
+int PyritUIDesktopInput(
+    compositor_t *comp,
+    const pui_InputEvent *event
+){
+    pui_Event request = { 0 };
     int status;
+    int damaged = 0;
 
-    if (!comp || !event) return;
+    if (!comp || !event) return PUI_INPUT_IGNORED;
 
-    status = pyrit.HandleInput("Desktop", event);
+    request.type = PUI_EVENT_INPUT;
+    request.context = "Desktop";
+    request.owner = &DesktopOwner;
+    request.request.input.event = event;
 
-    if (status == PUI_INPUT_REDRAW)
+    status = pyrit.Event(&request);
+
+    if (status != PUI_INPUT_REDRAW) return status;
+
+    if (
+        request.result.full ||
+        (request.result.change & PUI_CHANGE_FULL_DAMAGE)
+    ){
+        CompDamage(comp, 0, 0, CompWidth(comp), CompHeight(comp));
+
+        return status;
+    }
+
+    for (int i = 0; i < request.result.count; i++)
+    {
+        pui_Damage *damage = &request.result.damage[i];
+
+        if (damage->width <= 0 || damage->height <= 0) continue;
+
+        CompDamage(
+            comp,
+            damage->x,
+            damage->y,
+            damage->width,
+            damage->height
+        );
+
+        damaged = 1;
+    }
+
+    if (!damaged)
     {
         CompDamage(comp, 0, 0, CompWidth(comp), CompHeight(comp));
     }
+
+    return status;
 }
 
 void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
 {
     pui_Target target;
+    pui_Event event = { 0 };
 
     if (!comp || !comp->fb.back) return;
     if (w <= 0 || h <= 0) return;
@@ -120,7 +214,12 @@ void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
         h
     };
 
-    pyrit.RenderContext("Desktop", &target);
+    event.type = PUI_EVENT_RENDER;
+    event.context = "Desktop";
+    event.owner = &DesktopOwner;
+    event.request.render.target = &target;
+
+    pyrit.Event(&event);
 }
 
 void PyritUILoad(const char *path)
@@ -129,7 +228,7 @@ void PyritUILoad(const char *path)
     DesktopPropWidth = 0;
     DesktopPropHeight = 0;
 
-    if (!pyrit.Init()) return;
+    if (!DesktopInit()) return;
 
     //linux has env but sulfurOS not so
     // sulfd config path is used
@@ -152,13 +251,13 @@ void PyritUILoad(const char *path)
         if (!path) path = "/users/pc/.config/desktop/desktop.pui";
     #endif
 
-    if (!pyrit.LoadFile(path))
+    if (!DesktopLoad(path))
     {
         Log("could not load the pui config, coded ui stays");
     }
 
     #if DEBUGOUT
         //shows what the config pushed, catches stale configs fast
-        pyrit.DrawDiag();
+        DesktopDiag();
     #endif
 }

@@ -16,6 +16,12 @@
 int pui_LoadFile(const char *path);
 //one file
 pui_Ast **pui_ParseSource(const char *file, const char *text, int *count);
+int pui_ParseSourceText(
+    const char *file,
+    const char *text,
+    pui_Ast ***out,
+    int *count
+);
 pui_Ast *pui_ParseValueText(const char *file, const char *text);
 
 #endif

@@ -13,6 +13,8 @@
 
 #include "context.h"
 #include "value.h"
+#include "source.h"
+#include "exec.h"
 #include "commands.h"
 #include "lexer.h"
 
@@ -131,17 +133,36 @@ static int SetPropertyInList(
     return 1;
 }
 
+const char *pui_ContextPropertyFallbackGet(pui_Context *c, const char *name);
+
 const char *pui_ContextPropertyGet(pui_Context *c, const char *name)
+{
+    if (!c || !name) return NULL;
+
+    pui_Property *p = FindProperty(c->runtime, name);
+    if (p) return p->value;
+
+    return pui_ContextPropertyFallbackGet(c, name);
+}
+
+const char *pui_ContextPropertyFallbackGet(pui_Context *c, const char *name)
 {
     pui_Property *p;
 
     if (!c || !name) return NULL;
 
-    p = FindProperty(c->runtime, name);
-    if (p) return p->value;
+    /*p = FindProperty(c->runtime, name);
+    if (p) return p->value;*/
 
     p = FindProperty(c->properties, name);
     if (p) return p->value;
+
+    //runtime falls back to the definition defaults
+    if (c->template)
+    {
+        p = FindProperty(c->template->properties, name);
+        if (p) return p->value;
+    }
 
     return NULL;
 }
@@ -184,7 +205,7 @@ int pui_ContextPropertyRemove(pui_Context *c, const char *name)
         link = &p->next;
     }
 
-    return 0;
+    return 1;
 }
 
 pui_Context *pui_ContextFirst(void)
@@ -192,12 +213,67 @@ pui_Context *pui_ContextFirst(void)
     return contextsFirst;
 }
 
-pui_Context *pui_ContextFind(const char *name)
+pui_Context *pui_ContextLast(void)
+{
+    return contextsLast;
+}
+
+void pui_ContextSetList(pui_Context *first, pui_Context *last)
+{
+    contextsFirst = first;
+    contextsLast = last;
+
+    if (last) last->next = NULL;
+}
+void pui_ContextFreeList(pui_Context *first)
+{
+    pui_Context *c = first;
+
+    while (c)
+    {
+        pui_Context *next = c->next;
+
+        memset(&c->input, 0, sizeof(c->input));
+        c->hovered = NULL;
+        c->pressed = NULL;
+        c->laidOut = 0;
+
+        ClearProperties(&c->runtime);
+        ClearProperties(&c->properties);
+        pui_NodeFree(c->root);
+        free(c);
+
+        c = next;
+    }
+}
+static void ContextAppend(pui_Context *c)
+{
+    if (contextsLast) contextsLast->next = c;
+    else contextsFirst = c;
+
+    contextsLast = c;
+}
+
+pui_Context *pui_ContextDefinition(const char *name)
 {
     if (!name) return NULL;
 
     for (pui_Context *c = contextsFirst; c; c = c->next)
     {
+        if (c->definition && strcmp(c->name, name) == 0) return c;
+    }
+
+    return NULL;
+}
+
+static pui_Context *ContextRuntimeFind(const char *name, const void *owner)
+{
+    if (!name || !owner) return NULL;
+
+    for (pui_Context *c = contextsFirst; c; c = c->next)
+    {
+        if (c->definition) continue;
+        if (c->owner != owner) continue;
         if (strcmp(c->name, name) == 0) return c;
     }
 
@@ -206,7 +282,7 @@ pui_Context *pui_ContextFind(const char *name)
 
 pui_Context *pui_ContextUse(const char *name)
 {
-    pui_Context *c = pui_ContextFind(name);
+    pui_Context *c = pui_ContextDefinition(name);
 
     if (c) return c;
 
@@ -222,6 +298,8 @@ pui_Context *pui_ContextUse(const char *name)
 
     memset(c, 0, sizeof(pui_Context));
     snprintf(c->name, sizeof(c->name), "%s", name);
+    snprintf(c->scope, sizeof(c->scope), "%s", name);
+    c->definition = 1;
 
     //the root is just a holder and never rendered
     c->root = pui_NodeRoot();
@@ -234,32 +312,140 @@ pui_Context *pui_ContextUse(const char *name)
     }
 
     //the context name is the root of IDpath
-    snprintf(c->root->id, sizeof(c->root->id), "%s", name);
+    snprintf(c->root->id, sizeof(c->root->id), "%s", c->scope);
     c->root->explicitId = 1;
 
-    if (contextsLast) contextsLast->next = c;
-    else contextsFirst = c;
-
-    contextsLast = c;
+    ContextAppend(c);
 
     return c;
 }
 
-void pui_ContextClear(void)
+static int BuildRuntime(pui_Context *c, pui_Context *definition)
 {
-    pui_Context *c = contextsFirst;
+    pui_ExecContext exec;
 
-    while (c)
+    if (!c || !definition) return 0;
+
+    pui_ExecContextInit(&exec);
+    exec.context = c;
+    exec.document = pui_DocumentCurrent();
+    exec.parent = c->root;
+    exec.last = c->root;
+    exec.mode = PUI_EXEC_DEFERRED;
+
+    //same shared ast as the loaded definition
+    for (int i = 0; i < definition->templateBlockCount; i++)
     {
-        pui_Context *next = c->next;
+        if (!pui_Dispatch(&exec, definition->templateBlock[i], NULL))
+        {
+            return 0;
+        }
+    }
 
+    c->laidOut = 0;
+
+    return 1;
+}
+
+pui_Context *pui_ContextRuntimeUse(const char *name, const void *owner)
+{
+    pui_Context *c;
+    pui_Context *definition;
+
+    if (!name || !name[0] || !owner) return NULL;
+
+    c = ContextRuntimeFind(name, owner);
+    if (c) return c;
+
+    definition = pui_ContextDefinition(name);
+    if (!definition) return NULL;
+    if (!definition->templateDefined) return NULL;
+
+    c = calloc(1, sizeof(pui_Context));
+    if (!c)
+    {
+        printf("pui: no memory for context runtime '%s'\n", name);
+
+        return NULL;
+    }
+
+    snprintf(c->name, sizeof(c->name), "%s", definition->name);
+    snprintf(c->scope, sizeof(c->scope), "%s", definition->scope);
+    c->owner = owner;
+    c->template = definition;
+
+    c->root = pui_NodeRoot();
+    if (!c->root)
+    {
+        free(c);
+
+        return NULL;
+    }
+
+    snprintf(c->root->id, sizeof(c->root->id), "%s", c->scope);
+    c->root->explicitId = 1;
+
+    if (!BuildRuntime(c, definition))
+    {
         ClearProperties(&c->runtime);
         ClearProperties(&c->properties);
         pui_NodeFree(c->root);
         free(c);
 
-        c = next;
+        return NULL;
     }
+
+    ContextAppend(c);
+
+    return c;
+}
+
+int pui_ContextRuntimeRelease(const char *name, const void *owner)
+{
+    pui_Context *c;
+    pui_Context *prev = NULL;
+
+    if (!name || !name[0] || !owner) return 0;
+
+    c = ContextRuntimeFind(name, owner);
+    if (!c) return pui_ContextDefinition(name) != NULL; //no runtime state
+
+    if (contextsFirst == c)
+    {
+        contextsFirst = c->next;
+        if (contextsLast == c) contextsLast = NULL;
+    }
+    else
+    {
+        for (prev = contextsFirst; prev; prev = prev->next)
+        {
+            if (prev->next == c) break;
+        }
+
+        if (!prev) return 0;
+
+        prev->next = c->next;
+
+        if (contextsLast == c) contextsLast = prev;
+    }
+
+    //drop all owner specific input states
+    memset(&c->input, 0, sizeof(c->input));
+    c->hovered = NULL;
+    c->pressed = NULL;
+    c->laidOut = 0;
+
+    ClearProperties(&c->runtime);
+    ClearProperties(&c->properties);
+    pui_NodeFree(c->root);
+    free(c);
+
+    return 1;
+}
+
+void pui_ContextClear(void)
+{
+    pui_ContextFreeList(contextsFirst);
 
     contextsFirst = NULL;
     contextsLast = NULL;
@@ -277,6 +463,17 @@ int pui_SetContext(struct pui_Call *call)
 
     c = pui_ContextUse(name);
     if (!c) return 0;
+
+    //keeps the block for owner runtime states
+    if (call->ast && c->definition)
+    {
+        if (call->ast->blockCount > 0 || !c->templateDefined)
+        {
+            c->templateBlock = call->ast->block;
+            c->templateBlockCount = call->ast->blockCount;
+            c->templateDefined = 1;
+        }
+    }
 
     e = call->exec;
     if (!e) return 0;

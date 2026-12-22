@@ -16,5 +16,5 @@
 
 void PyritUILoad(const char *path);
 void PyritUIDesktopSync(compositor_t *comp);
-void PyritUIDesktopInput(compositor_t *comp, const pui_InputEvent *event);
+int PyritUIDesktopInput(compositor_t *comp, const pui_InputEvent *event);
 void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h);

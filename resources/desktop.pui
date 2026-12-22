@@ -79,7 +79,7 @@ SetContext(Desktop)
             )
             Image("/usr/share/applications/terminal.png"),
             Label(
-                "Menu",
+                "sMenu",
                 font("fonts/terminus/ter-powerline-v22n.psf"),
                 Style(
                     align(center)

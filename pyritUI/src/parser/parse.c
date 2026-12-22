@@ -38,6 +38,8 @@ static void PNext(pui_Parser *p)
 
 static void PError(pui_Parser *p, const char *what)
 {
+    p->failed = 1;
+
     printf(
         "pui: %s:%d:%d: %s\n",
         p->file ? p->file : "",
@@ -176,7 +178,11 @@ static pui_Ast *ParseExpr(pui_Parser *p, int depth)
                 continue;
             }
 
-            if (!pui_AstAddArg(ast, arg)) pui_AstFree(arg);
+            if (!pui_AstAddArg(ast, arg))
+            {
+                pui_AstFree(arg);
+                p->failed = 1;
+            }
         }
 
         //the nested call needs to carry blocks in the e.g. OnClick
@@ -205,12 +211,17 @@ static pui_Ast *ParseExpr(pui_Parser *p, int depth)
 
                 if (!stmt)
                 {
+                    PError(p, "unexpected token");
                     PNext(p);
 
                     continue;
                 }
 
-                if (!pui_AstAddBlock(ast, stmt)) pui_AstFree(stmt);
+                if (!pui_AstAddBlock(ast, stmt))
+                {
+                    pui_AstFree(stmt);
+                    p->failed = 1;
+                }
             }
         }
 
@@ -301,7 +312,11 @@ static pui_Ast *ParseStatement(pui_Parser *p)
                     continue;
                 }
 
-                if (!pui_AstAddArg(call, arg)) pui_AstFree(arg);
+                if (!pui_AstAddArg(call, arg))
+                {
+                    pui_AstFree(arg);
+                    p->failed = 1;
+                }
                 argCount++;
             }
         }
@@ -328,7 +343,11 @@ static pui_Ast *ParseStatement(pui_Parser *p)
                     break;
                 }
 
-                if (!pui_AstAddArg(call, arg)) pui_AstFree(arg);
+                if (!pui_AstAddArg(call, arg))
+                {
+                    pui_AstFree(arg);
+                    p->failed = 1;
+                }
                 argCount++;
             }
         }
@@ -361,12 +380,17 @@ static pui_Ast *ParseStatement(pui_Parser *p)
 
                 if (!stmt)
                 {
+                    PError(p, "unexpected token");
                     PNext(p);
 
                     continue;
                 }
 
-                if (!pui_AstAddBlock(call, stmt)) pui_AstFree(stmt);
+                if (!pui_AstAddBlock(call, stmt))
+                {
+                    pui_AstFree(stmt);
+                    p->failed = 1;
+                }
             }
 
             // root /
@@ -396,14 +420,19 @@ static pui_Ast *ParseStatement(pui_Parser *p)
     }
 }
 
-pui_Ast **pui_ParseSource(const char *file, const char *text, int *count)
-{
+int pui_ParseSourceText(
+    const char *file,
+    const char *text,
+    pui_Ast ***out,
+    int *count
+){
     pui_Parser p;
     pui_Ast **list = NULL;
     int used = 0;
 
+    if (out) *out = NULL;
     if (count) *count = 0;
-    if (!text) return NULL;
+    if (!text) return 0;
 
     p.file = file;
     p.failed = 0;
@@ -434,6 +463,7 @@ pui_Ast **pui_ParseSource(const char *file, const char *text, int *count)
 
         if (!grown)
         {
+            p.failed = 1;
             pui_AstFree(stmt);
 
             break;
@@ -445,7 +475,32 @@ pui_Ast **pui_ParseSource(const char *file, const char *text, int *count)
 
     pui_LexerFree(&p.lx);
 
+    if (p.failed)
+    {
+        pui_AstListFree(list, used);
+
+        return 0;
+    }
+
+    if (out) *out = list;
+    else pui_AstListFree(list, used);
+
     if (count) *count = used;
+
+    return 1;
+}
+
+pui_Ast **pui_ParseSource(const char *file, const char *text, int *count)
+{
+    pui_Ast **list = NULL;
+
+    if (count) *count = 0;
+    if (!pui_ParseSourceText(file, text, &list, count))
+    {
+        if (count) *count = 0;
+
+        return NULL;
+    }
 
     return list;
 }
@@ -453,7 +508,7 @@ pui_Ast **pui_ParseSource(const char *file, const char *text, int *count)
 pui_Ast *pui_ParseValueText(const char *file, const char *text)
 {
     pui_Parser p;
-    pui_Ast *ast;
+    pui_Ast *ast = NULL;
 
     if (!text) return NULL;
 
@@ -467,6 +522,16 @@ pui_Ast *pui_ParseValueText(const char *file, const char *text)
 
     ast = ParseExpr(&p, 0);
 
+    if (!p.failed)
+    {
+        SkipSeparators(&p);
+    }
+    if (p.failed || p.tok.type != PUI_TOK_EOF)
+    {
+        pui_AstFree(ast);
+        ast = NULL;
+    }
+
     pui_LexerFree(&p.lx);
 
     return ast;
@@ -474,22 +539,41 @@ pui_Ast *pui_ParseValueText(const char *file, const char *text)
 
 int pui_LoadFile(const char *path)
 {
+    pui_Document *old;
     pui_Document *doc;
     pui_Ast **statements;
     pui_ExecContext exec;
+    pui_Context *oldContextsFirst;
+    pui_Context *oldContextsLast;
+    pui_DefineSnapshot defineSnapshot;
+    char oldRoot[PUI_PATH_MAX];
+    void *fontMark;
     int count;
+    int ok = 1;
 
     if (!path) return 0;
 
-    pui_FontClear();
-    pui_ContextClear();
-    pui_DefineClear();
-    pui_DocumentRelease();
-    pui_ResetResourceRoot();
+    oldRoot[0] = '\0';
+    old = pui_DocumentCurrent();
 
+    //failed reload keeps the state from befor
     doc = pui_DocumentLoadFile(path);
 
     if (!doc) return 0;
+
+    pui_DocumentRootFile(oldRoot, sizeof(oldRoot));
+    pui_DefineSave(&defineSnapshot);
+    fontMark = pui_FontMark();
+
+    oldContextsFirst = pui_ContextFirst();
+    oldContextsLast = pui_ContextLast();
+
+    //detaches the old state
+    pui_ContextSetList(NULL, NULL);
+    pui_DefineClear();
+
+    pui_DocumentSetCurrent(doc);
+    pui_DocumentSetRootFile(path);
 
     statements = pui_DocumentStatements(doc, &count);
 
@@ -499,8 +583,33 @@ int pui_LoadFile(const char *path)
 
     for (int i = 0; i < count; i++)
     {
-        pui_Dispatch(&exec, statements[i], NULL);
+        if (!pui_Dispatch(&exec, statements[i], NULL))
+        {
+            ok = 0;
+
+            break;
+        }
     }
+
+    if (!ok)
+    {
+        //drops the partitial state
+        pui_FontRollback(fontMark);
+        pui_ContextClear();
+        pui_DefineRestore(&defineSnapshot);
+        pui_DocumentSetCurrent(old);
+        pui_DocumentSetRootFile(oldRoot);
+        pui_DocumentFree(doc);
+        pui_ContextSetList(oldContextsFirst, oldContextsLast);
+
+        return 0;
+    }
+
+    //old trees maybe still point to old documents
+    // they should be freed first
+    pui_ContextFreeList(oldContextsFirst);
+    pui_FontCommit(fontMark);
+    if (old) pui_DocumentFree(old);
 
     return 1;
 }
