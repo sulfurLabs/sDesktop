@@ -123,6 +123,23 @@ static void WindowRestoreProperty(
     }
 }
 
+static int WindowInitProperties(window_t *win)
+{
+    char width[24];
+    char height[24];
+
+    if (!win) return 0;
+
+    snprintf(width, sizeof(width), "%d", win->outer_width);
+    snprintf(height, sizeof(height), "%d", win->outer_height);
+
+    if (!WindowSetProperty(win, "title", win->title)) return 0;
+    if (!WindowSetProperty(win, "width", width)) return 0;
+    if (!WindowSetProperty(win, "height", height)) return 0;
+
+    return 1;
+}
+
 static void WindowReleaseContext(window_t *win)
 {
     pui_Event event = { 0 };
@@ -246,44 +263,14 @@ static int WindowRenderBuffer(
     int dh,
     pui_EventResult *outResult
 ){
-    char width[24];
-    char height[24];
-    char oldTitle[PUI_ARGS_MAX];
-    char oldWidth[PUI_ARGS_MAX];
-    char oldHeight[PUI_ARGS_MAX];
-    int hadTitle;
-    int hadWidth;
-    int hadHeight;
-    int setTitle = 0;
-    int setWidth = 0;
-    int setHeight = 0;
     pui_Target target;
     pui_Event event = { 0 };
-    int ok;
 
     if (outResult) memset(outResult, 0, sizeof(*outResult));
 
     if (!win || !deco) return 0;
     if (outer_width <= 0 || outer_height <= 0) return 0;
     if (deco_stride < outer_width) return 0;
-
-    snprintf(width, sizeof(width), "%d", outer_width);
-    snprintf(height, sizeof(height), "%d", outer_height);
-
-    //snapshots
-    oldTitle[0] = '\0';
-    oldWidth[0] = '\0';
-    oldHeight[0] = '\0';
-    hadTitle = WindowGetProperty(win, "title", oldTitle, sizeof(oldTitle));
-    hadWidth = WindowGetProperty(win, "width", oldWidth, sizeof(oldWidth));
-    hadHeight = WindowGetProperty(win, "height", oldHeight, sizeof(oldHeight));
-
-    if (!WindowSetProperty(win, "title", win->title)) goto rollback;
-    setTitle = 1;
-    if (!WindowSetProperty(win, "width", width)) goto rollback;
-    setWidth = 1;
-    if (!WindowSetProperty(win, "height", height)) goto rollback;
-    setHeight = 1;
 
     target = (pui_Target)
     {
@@ -302,28 +289,11 @@ static int WindowRenderBuffer(
     event.owner = win;
     event.request.render.target = &target;
 
-    ok = pyrit.Event(&event);
-    if (!ok) goto rollback;
+    if (!pyrit.Event(&event)) return 0;
 
     if (outResult) *outResult = event.result;
 
     return 1;
-
-rollback:
-    if (setHeight)
-    {
-        WindowRestoreProperty(win, "height", oldHeight, hadHeight);
-    }
-    if (setWidth)
-    {
-        WindowRestoreProperty(win, "width", oldWidth, hadWidth);
-    }
-    if (setTitle)
-    {
-        WindowRestoreProperty(win, "title", oldTitle, hadTitle);
-    }
-
-    return 0;
 }
 
 static int WindowRender(window_t *win)
@@ -348,7 +318,7 @@ static int WindowRender(window_t *win)
     return 1;
 }
 
-//0 = failed, 1 = partial render, 2 = full render fallback done
+//0 = failed, 1 = partial render, 2 = full render needed
 static int WindowRenderRegion(
     window_t *win,
     int x,
@@ -403,7 +373,7 @@ static int WindowRenderRegion(
         renderResult.full ||
         (renderResult.change & (PUI_CHANGE_LAYOUT | PUI_CHANGE_FULL_DAMAGE))
     ) {
-        if (!WindowRender(win)) return 0;
+        //if (!WindowRender(win)) return 0;
 
         return 2;
     }
@@ -440,41 +410,39 @@ static void WindowApplyDamage(window_t *win, const pui_EventResult *result)
         result->full ||
         (result->change & (PUI_CHANGE_LAYOUT | PUI_CHANGE_FULL_DAMAGE))
     ){
-        if (!WindowRender(win)) WindowDamage(win);
-
-        return;
+        needFull = 1;
     }
-
-    for (int i = 0; i < result->count; i++)
+    else
     {
-        const pui_Damage *damage = &result->damage[i];
-        int status;
-
-        if (damage->width <= 0 || damage->height <= 0) continue;
-
-        status = WindowRenderRegion(
-            win,
-            damage->x,
-            damage->y,
-            damage->width,
-            damage->height
-        );
-
-        if (status == 0)
+        for (int i = 0; i < result->count; i++)
         {
-            needFull = 1;
+            const pui_Damage *damage = &result->damage[i];
+            int status;
 
-            break;
-        }
-        if (status == 2)
-        {
-            return;
+            if (damage->width <= 0 || damage->height <= 0) continue;
+
+            status = WindowRenderRegion(
+                win,
+                damage->x,
+                damage->y,
+                damage->width,
+                damage->height
+            );
+
+            if (status != 1)
+            {
+                needFull = 1;
+
+                break;
+            }
+
+            rendered = 1;
         }
 
-        rendered = 1;
+        if (!rendered) needFull = 1;
     }
 
-    if (needFull || !rendered)
+    if (needFull )
     {
         if (!WindowRender(win)) WindowDamage(win);
     }
@@ -563,6 +531,11 @@ window_t *WindowCreate(int id, int x, int y, int client_width, int client_height
     win->client_x = win->inset_left;
     win->client_y = win->inset_top;
 
+    if (!WindowInitProperties(win))
+    {
+        WindowDestroy(win);
+        return NULL;
+    }
     if (!WindowRender(win))
     {
         WindowDestroy(win);
@@ -576,17 +549,45 @@ window_t *WindowCreate(int id, int x, int y, int client_width, int client_height
 int WindowSetTitle(window_t *win, const char *title)
 {
     char old[WINDOW_TITLE_MAX];
+    char next[WINDOW_TITLE_MAX];
+    char oldTitle[PUI_ARGS_MAX];
+    int hadTitle;
+    int changed;
 
     if (!win) return 0;
 
-    snprintf(old, sizeof(old), "%s", win->title);
-    snprintf(win->title, sizeof(win->title), "%s", title ? title : "");
+    snprintf(next, sizeof(next), "%s", title ? title : "");
+    changed = strcmp(win->title, next) != 0;
+
+    if (changed)
+    {
+        snprintf(old, sizeof(old), "%s", win->title);
+
+        oldTitle[0] = '\0';
+        hadTitle = WindowGetProperty(
+            win,
+            "title",
+            oldTitle,
+            sizeof(oldTitle)
+        );
+
+        if (!WindowSetProperty(win, "title", next))
+        {
+            return 0;
+        }
+
+        snprintf(win->title, sizeof(win->title), "%s", next);
+    }
 
     //title is drawn by the Window context
     if (!WindowRender(win))
     {
-        //keeps the old title if smth fails
-        snprintf(win->title, sizeof(win->title), "%s", old);
+        if (changed)
+        {
+            //keeps the old title if smth fails
+            snprintf(win->title, sizeof(win->title), "%s", old);
+            WindowRestoreProperty(win, "title", oldTitle, hadTitle);
+        }
 
         return 0;
     }
@@ -619,6 +620,13 @@ int WindowResetContext(window_t *win)
     if (!win) return 0;
 
     WindowReleaseContext(win);
+
+    if (!WindowInitProperties(win))
+    {
+        WindowReleaseContext(win);
+
+        return 0;
+    }
 
     return 1;
 }
@@ -656,8 +664,11 @@ int WindowDecorationContains(const window_t *win, int x, int y)
     return 1;
 }
 
-int WindowHandleInput(window_t *win, const pui_InputEvent *event)
-{
+static int WindowSendInput(
+    window_t *win,
+    const pui_InputEvent *event,
+    pui_EventResult *outResult
+){
     pui_Event request = { 0 };
     int status;
 
@@ -669,10 +680,19 @@ int WindowHandleInput(window_t *win, const pui_InputEvent *event)
     request.request.input.event = event;
 
     status = pyrit.Event(&request);
+    if (outResult) *outResult = request.result;
+
+    return status;
+}
+
+int WindowHandleInput(window_t *win, const pui_InputEvent *event)
+{
+    pui_EventResult result = { 0 };
+    int status = WindowSendInput(win, event, &result);
 
     if (status == PUI_INPUT_REDRAW)
     {
-        WindowApplyDamage(win, &request.result);
+        WindowApplyDamage(win, &result);
     }
 
     return status;
@@ -802,6 +822,14 @@ int WindowResize(window_t *win, int client_width, int client_height)
     int old_outer_height;
     int cpyw;
     int cpyh;
+    char width[24];
+    char height[24];
+    char oldWidth[PUI_ARGS_MAX];
+    char oldHeight[PUI_ARGS_MAX];
+    int hadWidth;
+    int hadHeight;
+    int setWidth = 0;
+    int setHeight = 0;
 
     if (!win) return 0;
     if (client_width <= 0 || client_height <= 0) return 0;
@@ -847,6 +875,35 @@ int WindowResize(window_t *win, int client_width, int client_height)
         }
     }
 
+    if (outer_width != win->outer_width)
+    {
+        snprintf(width, sizeof(width), "%d", outer_width);
+        oldWidth[0] = '\0';
+        hadWidth = WindowGetProperty(
+            win,
+            "width",
+            oldWidth,
+            sizeof(oldWidth)
+        );
+
+        if (!WindowSetProperty(win, "width", width)) goto rollback;
+        setWidth = 1;
+    }
+    if (outer_height != win->outer_height)
+    {
+        snprintf(height, sizeof(height), "%d", outer_height);
+        oldHeight[0] = '\0';
+        hadHeight = WindowGetProperty(
+            win,
+            "height",
+            oldHeight,
+            sizeof(oldHeight)
+        );
+
+        if (!WindowSetProperty(win, "height", height)) goto rollback;
+        setHeight = 1;
+    }
+
     //before old buffers r replaced
     if (!WindowRenderBuffer(
         win,
@@ -859,12 +916,7 @@ int WindowResize(window_t *win, int client_width, int client_height)
         outer_width,
         outer_height,
         NULL
-    )){
-        free(newdeco);
-        free(newclient);
-
-        return 0;
-    }
+    )) goto rollback;
 
     old_outer_width = win->outer_width;
     old_outer_height = win->outer_height;
@@ -904,20 +956,21 @@ int WindowResize(window_t *win, int client_width, int client_height)
     WindowDamage(win);
 
     return 1;
-}
 
-static int WindowSendInput(window_t *win, const pui_InputEvent *event)
-{
-    pui_Event request = { 0 };
+rollback:
+    if (setHeight)
+    {
+        WindowRestoreProperty(win, "height", oldHeight, hadHeight);
+    }
+    if (setWidth)
+    {
+        WindowRestoreProperty(win, "width", oldWidth, hadWidth);
+    }
 
-    if (!win || !event) return PUI_INPUT_IGNORED;
+    free(newdeco);
+    free(newclient);
 
-    request.type = PUI_EVENT_INPUT;
-    request.context = WINDOW_CONTEXT;
-    request.owner = win;
-    request.request.input.event = event;
-
-    return pyrit.Event(&request);
+    return 0;
 }
 
 static void WindowClearInput(window_t *win)
@@ -931,7 +984,7 @@ static void WindowClearInput(window_t *win)
     ev.type = PUI_INPUT_POINTER_MOVE;
     ev.x = -1;
     ev.y = -1;
-    WindowSendInput(win, &ev);
+    WindowSendInput(win, &ev, NULL);
 
     //releases button presses
     memset(&ev, 0, sizeof(ev));
@@ -940,7 +993,7 @@ static void WindowClearInput(window_t *win)
     ev.y = -1;
     ev.button = PUI_INPUT_BUTTON_LEFT;
     ev.pressed = 0;
-    WindowSendInput(win, &ev);
+    WindowSendInput(win, &ev, NULL);
 }
 
 //also needs a event when its back so the
