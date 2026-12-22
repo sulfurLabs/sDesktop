@@ -20,7 +20,7 @@ SetContext(Desktop)
     Container(
         ID("Taskbar"),
         Style(
-            layout(column),
+            layout(row),
             anchor(bottom),
             height(TaskbarHeight),
             width(fill),
@@ -31,7 +31,7 @@ SetContext(Desktop)
             ID("StartButton"),
             Style(
                 height(TaskbarButtonHeight),
-                width(80),
+                width(80px),
                 bg(rgb(25, 25, 25)),
             )
             StyleHover(
@@ -87,5 +87,18 @@ SetContext(Desktop)
             ),
             //Execute(DefaultTerminal)
         }
+
+        Container(
+            ID("Divider"),
+            Style(
+                width(2px)
+                height(80%),
+                bg(argb(255, 55, 55, 55)),
+                position(bottom(10%), left(90px)) //menu button is 80px so we add 10px padding
+            )
+        ){
+        }
+
+        //autoadded pinned apps
     }
 }

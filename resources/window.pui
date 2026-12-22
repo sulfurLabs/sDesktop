@@ -33,7 +33,7 @@ SetContext(Window)
         // about the Window like the title or height, width or z-order,
         // we need the title for window decoration tho so we use Bind()
         Container(
-            ID("window.decorations.title"),
+            ID("Title"),
             Style(
                 align(left, center),
                 width(fill),
@@ -42,6 +42,7 @@ SetContext(Window)
             )
         ){
             Label(
+                ID("Text"), //Title.Text
                 GetArg(Window.title),
                 Style(
                     align(left, center),
@@ -53,7 +54,7 @@ SetContext(Window)
         }
 
         Container(
-            ID("window.decorations.buttonbar"),
+            ID("Bar"),
             Style(
                 //buttons are 10px, we need 3 buttons so 30px,
                 // space on both sides 2px, so we have 12px + 30px = 42px
@@ -62,7 +63,7 @@ SetContext(Window)
             )
         ){
             Container(
-                ID("window.decorations.buttons"),
+                ID("Buttons"),
                 Style(
                     align(right, center),
                     width(fill),
