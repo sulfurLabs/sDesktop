@@ -29,6 +29,7 @@ OBJS := build/main.o \
         build/log.o \
         build/pui.o \
         build/display/comp.o \
+        build/display/layers.o \
         build/display/fb_sulfur.o \
         build/input/mouse.o \
         build/input/cursor.o \
@@ -99,6 +100,7 @@ build/main.o:                     sDesktop/main.c                 ; $(CC) $(CFLA
 build/pui.o:                      sDesktop/pui.c                  ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/log.o:                      sDesktop/log.c                  ; $(CC) $(CFLAGS) -c $< -o $@
 build/display/comp.o:             sDesktop/display/comp.c         ; $(CC) $(CFLAGS) -c $< -o $@
+build/display/layers.o:           sDesktop/display/layers.c       ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/display/fb_sulfur.o:        sDesktop/display/fb_sulfur.c    ; $(CC) $(CFLAGS) -c $< -o $@
 build/input/mouse.o:              sDesktop/input/mouse.c          ; $(CC) $(CFLAGS) -c $< -o $@
 build/input/cursor.o:             sDesktop/input/cursor.c         ; $(CC) $(CFLAGS) -c $< -o $@

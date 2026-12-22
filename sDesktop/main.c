@@ -16,6 +16,7 @@
 #include "pui.h"
 
 #include "display/comp.h"
+#include "display/layers.h"
 #include "input/input.h"
 #include "os.h"
 #include "log.h"
@@ -114,6 +115,15 @@ int main(void)
     //TODO:
     // background
     unsigned int bg = 0x000080ff;
+
+    desktop_layers_t layers =
+    {
+        .comp = &comp,
+        .wm = &wm,
+        .desktopPressed = 0,
+        .background = bg
+    };
+
     int noMouseTick = 0;
     int noKbdTick = 0;
     int quit = 0;
@@ -135,15 +145,15 @@ int main(void)
             bg
         );*/
 
-        PyritUIDesktopDraw(
-            &comp,
+        DesktopLayersRender(
+            &layers,
             0,
             0,
             CompWidth(&comp),
             CompHeight(&comp)
         );
 
-        WMComposite(&wm);
+        //WMComposite(&wm);
         DrawMouse(&comp, &cursor);
         CompRun(&comp);
     }
@@ -262,81 +272,14 @@ int main(void)
                         cursor.w,
                         cursor.h
                     );
-                    WMHandleInput(&wm, &ev, cursor.x, cursor.y);
-
-                    pui_InputEvent puiEv = { 0 };
-                    puiEv.type = PUI_INPUT_POINTER_MOVE;
-                    if (WMWindowAt(&wm, cursor.x, cursor.y))
-                    {
-                        puiEv.x = -1;
-                        puiEv.y = -1;
-                    }
-                    else
-                    {
-                        puiEv.x = cursor.x;
-                        puiEv.y = cursor.y;
-                    }
-                    PyritUIDesktopInput(&comp, &puiEv);
+                    DesktopLayersInput(&layers, &ev, cursor.x, cursor.y);
                 }
                 else if (ev.type == EV_MOUSE_BUTTON)
                 {
                     //click = booooop :3
                     //printf("boop, %d\n", ev.code);
 
-                    WMHandleInput(&wm, &ev, cursor.x, cursor.y);
-
-                    if (ev.code == 1)
-                    {
-                        int covered = WMWindowAt(&wm, cursor.x, cursor.y) != NULL;
-
-                        if (ev.value)
-                        {
-                            //a new press drops any older desktop capture
-                            if (desktopPressed)
-                            {
-                                pui_InputEvent cancel = { 0 };
-
-                                cancel.type = PUI_INPUT_POINTER_BUTTON;
-                                cancel.x = -1;
-                                cancel.y = -1;
-                                cancel.button = PUI_INPUT_BUTTON_LEFT;
-                                cancel.pressed = 0;
-                                PyritUIDesktopInput(&comp, &cancel);
-                                desktopPressed = 0;
-                            }
-                            if (!covered)
-                            {
-                                pui_InputEvent puiEv = { 0 };
-                                int status;
-
-                                puiEv.type = PUI_INPUT_POINTER_BUTTON;
-                                puiEv.x = cursor.x;
-                                puiEv.y = cursor.y;
-                                puiEv.button = PUI_INPUT_BUTTON_LEFT;
-                                puiEv.pressed = 1;
-
-                                status = PyritUIDesktopInput(&comp, &puiEv);
-
-                                if (status == PUI_INPUT_CAPTURED)
-                                {
-                                    desktopPressed = 1;
-                                }
-                            }
-                        }
-                        else if (desktopPressed || !covered)
-                        {
-                            //captured releases always go back to the desktop
-                            pui_InputEvent puiEv = { 0 };
-
-                            puiEv.type = PUI_INPUT_POINTER_BUTTON;
-                            puiEv.x = cursor.x;
-                            puiEv.y = cursor.y;
-                            puiEv.button = PUI_INPUT_BUTTON_LEFT;
-                            puiEv.pressed = 0;
-                            PyritUIDesktopInput(&comp, &puiEv);
-                            desktopPressed = 0;
-                        }
-                    }
+                    DesktopLayersInput(&layers, &ev, cursor.x, cursor.y);
                 }
                 else if (ev.type == EV_KEY)
                 {
@@ -361,11 +304,7 @@ int main(void)
                 CompDirtyRect(&comp, &x, &y, &w, &h);
 
                 //redraws inside the damage box
-                createRect(&comp, x, y, w, h, bg);
-
-                PyritUIDesktopDraw(&comp, x, y, w, h);
-
-                WMCompositeRegion(&wm, x, y, w, h);
+                DesktopLayersRender(&layers, x, y, w, h);
 
                 DrawMouse(&comp, &cursor);
             }
