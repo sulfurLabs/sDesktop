@@ -39,12 +39,10 @@ typedef struct comp_damage_ops
     int (*IsDirty)(
         const comp_damage_t *damage
     );
-    int (*GetRect)(
+    int (*GetRects)(
         const comp_damage_t *damage,
-        int *x,
-        int *y,
-        int *w,
-        int *h
+        comp_damage_rect_t *rects,
+        int capacity
     );
 
     void (*Reset)(
@@ -60,7 +58,7 @@ static const comp_damage_ops_t DamageOps[] =
         .Destroy = MultiDamageDestroy,
         .AddRect = MultiDamageAddRect,
         .IsDirty = MultiDamageIsDirty,
-        .GetRect = MultiDamageGetRect,
+        .GetRects = MultiDamageGetRects,
         .Reset = MultiDamageReset,
     },
 
@@ -149,6 +147,8 @@ void CompSetSize(compositor_t *comp, int width, int height)
 void CompRun(compositor_t *comp)
 {
     const comp_damage_ops_t *ops;
+    comp_damage_rect_t rects[COMP_DAMAGE_MAX_RECTS];
+    int flushed = 1;
 
     if (!comp) return;
 
@@ -157,18 +157,40 @@ void CompRun(compositor_t *comp)
     //we present and then clean
     if (ops && ops->IsDirty && ops->IsDirty(&comp->damage))
     {
-        int x, y, w, h;
+        int count = -1;
 
-        if (ops->GetRect && ops->GetRect(&comp->damage, &x, &y, &w, &h))
+        if (ops->GetRects)
         {
-            fbFlush(&comp->fb, x, y, w, h);
+            count = ops->GetRects(
+                &comp->damage,
+                rects,
+                COMP_DAMAGE_MAX_RECTS
+            );
+        }
+
+        if (count < 0)
+        {
+            flushed = 0;
+        }
+        else
+        {
+            for (int i = 0; i < count; i++)
+            {
+                fbFlush(
+                    &comp->fb,
+                    rects[i].x,
+                    rects[i].y,
+                    rects[i].w,
+                    rects[i].h
+                );
+            }
         }
     }
 
     fbPoll(&comp->fb);
 
     //sets the damage to 0
-    if (ops && ops->Reset) ops->Reset(&comp->damage);
+    if (flushed && ops && ops->Reset) ops->Reset(&comp->damage);
 }
 
 
@@ -211,6 +233,22 @@ int CompIsDirty(compositor_t *comp)
 }
 
 
+int CompDirtyRects(
+    compositor_t *comp,
+    comp_damage_rect_t *rects,
+    int capacity
+) {
+    const comp_damage_ops_t *ops;
+
+    if (!comp) return -1;
+
+    ops = CompDamageOps(comp->damage.backend);
+    if (!ops || !ops->GetRects) return -1;
+
+    return ops->GetRects(&comp->damage, rects, capacity);
+}
+
+
 void CompDirtyRect(
     compositor_t *comp,
     int *x,
@@ -218,14 +256,45 @@ void CompDirtyRect(
     int *w,
     int *h
 ){
-    const comp_damage_ops_t *ops;
+    comp_damage_rect_t rects[COMP_DAMAGE_MAX_RECTS];
+    int count;
+    int nx;
+    int ny;
+    int ex;
+    int ey;
 
-    if (!comp) return;
+    if (x) *x = 0;
+    if (y) *y = 0;
+    if (w) *w = 0;
+    if (h) *h = 0;
 
-    ops = CompDamageOps(comp->damage.backend);
-    if (!ops || !ops->GetRect) return;
+    if (!comp || !x || !y || !w || !h) return;
 
-    ops->GetRect(&comp->damage, x, y, w, h);
+    count = CompDirtyRects(comp, rects, COMP_DAMAGE_MAX_RECTS);
+    if (count <= 0) return;
+
+    nx = rects[0].x;
+    ny = rects[0].y;
+    ex = rects[0].x + rects[0].w;
+    ey = rects[0].y + rects[0].h;
+
+    for (int i = 1; i < count; i++)
+    {
+        int rx = rects[i].x;
+        int ry = rects[i].y;
+        int rex = rx + rects[i].w;
+        int rey = ry + rects[i].h;
+
+        if (rx < nx) nx = rx;
+        if (ry < ny) ny = ry;
+        if (rex > ex) ex = rex;
+        if (rey > ey) ey = rey;
+    }
+
+    *x = nx;
+    *y = ny;
+    *w = ex - nx;
+    *h = ey - ny;
 }
 
 

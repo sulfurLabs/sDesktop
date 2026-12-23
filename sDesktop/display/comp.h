@@ -33,6 +33,11 @@ void CompDamage(
     int w,
     int h
 );
+int CompDirtyRects(
+    compositor_t *comp,
+    comp_damage_rect_t *rects,
+    int capacity
+);
 void CompDirtyRect(
     compositor_t *comp,
     int *x,

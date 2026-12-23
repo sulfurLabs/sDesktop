@@ -313,16 +313,40 @@ int main(void)
 
             if (CompIsDirty(&comp))
             {
-                int x, y, w, h;
+                //int x, y, w, h;
+                comp_damage_rect_t rects[COMP_DAMAGE_MAX_RECTS];
+                int count;
+                int rendered = 1;
                 //int ix, iy, ex, ey;
 
-                CompDirtyRect(&comp, &x, &y, &w, &h);
+                count = CompDirtyRects(&comp, rects, COMP_DAMAGE_MAX_RECTS);
 
-                //redraws inside the damage box
-                if (!DesktopLayersRender(&layers, x, y, w, h))
+                if (count < 0)
+                {
+                    rendered = 0;
+                }
+                else
+                {
+                    //redraws inside every damage rectangle
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (!DesktopLayersRender(
+                            &layers,
+                            rects[i].x,
+                            rects[i].y,
+                            rects[i].w,
+                            rects[i].h
+                        )) {
+                            rendered = 0;
+                            break;
+                        }
+                    }
+                }
+
+                if (!rendered)
                 {
                     //keep the damage so the loop retries it
-                    CompDamage(&comp, x, y, w, h);
+                    //CompDamage(&comp, x, y, w, h);
                     fbPoll(&comp.fb);
                 }
                 else

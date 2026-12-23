@@ -10,6 +10,8 @@
 #ifndef DAMAGE_H
 #define DAMAGE_H 1
 
+#define COMP_DAMAGE_MAX_RECTS 32 //otherwise its a full redraw
+
 typedef enum comp_damage_id
 {
     COMP_DAMAGE_MULTI,
@@ -17,16 +19,21 @@ typedef enum comp_damage_id
     COMP_DAMAGE_COUNT
 } comp_damage_id_t;
 
+typedef struct comp_damage_rect
+{
+    int x;
+    int y;
+    int w;
+    int h;
+} comp_damage_rect_t;
+
 typedef struct comp_damage
 {
     comp_damage_id_t backend;
 
     //the damage system so we dont need a full redraw
-    int dirty;
-    int dx;
-    int dy;
-    int dw;
-    int dh;
+    int count;
+    comp_damage_rect_t rects[COMP_DAMAGE_MAX_RECTS];
 } comp_damage_t;
 
 int MultiDamageInit(
@@ -51,12 +58,10 @@ void MultiDamageAddRect(
 int MultiDamageIsDirty(
     const comp_damage_t *damage
 );
-int MultiDamageGetRect(
+int MultiDamageGetRects(
     const comp_damage_t *damage,
-    int *x,
-    int *y,
-    int *w,
-    int *h
+    comp_damage_rect_t *rects,
+    int capacity
 );
 
 void MultiDamageReset(
