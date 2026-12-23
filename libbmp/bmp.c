@@ -5,7 +5,7 @@
  *
  * PROJECT: sDesktop
  * FILE: bmp.c
- *
+ * (the code is originaly from sulfurLabs/s4 and was adjusted)
  */
 
 #include "bmp.h"

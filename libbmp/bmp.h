@@ -5,7 +5,7 @@
  *
  * PROJECT: sDesktop
  * FILE: bmp.h
- *
+ * (the code is originaly from sulfurLabs/s4 and was adjusted)
  */
 
 #pragma once

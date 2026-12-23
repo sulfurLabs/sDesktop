@@ -5,11 +5,12 @@
 #
 # PROJECT: sDesktop
 # FILE: libbmp/Makefile
+# (the code is originaly from sulfurLabs/s4 and was adjusted)
 #
 
 CC  := x86_64-elf-gcc
 AR  := x86_64-elf-ar
-LIBC := ../include/libc
+LIBC := ../third_party/libc
 
 CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector  \
           -fno-PIE -fno-pic -m64 -march=x86-64 -mno-red-zone          \

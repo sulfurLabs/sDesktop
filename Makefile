@@ -53,6 +53,10 @@ PSF_DIR := libpsf
 PSF_LIB := $(PSF_DIR)/build/psf.a
 PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
 
+BMP_DIR := libbmp
+BMP_LIB := $(BMP_DIR)/build/libbmp.a
+BMP_SRCS := $(wildcard $(BMP_DIR)/*.c $(BMP_DIR)/*.h)
+
 all: clean $(LIBC)/build/crt0.o dirs build/sDesktop.elf ipc run
 
 fetchDeps:
@@ -81,10 +85,10 @@ run: build/sDesktop.elf
 	@echo "running OS..."
 	cd $(OS_PATH) && make run
 
-build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI_PARSER_LIB) $(PSF_LIB)
+build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI_PARSER_LIB) $(PSF_LIB) $(BMP_LIB)
 	@echo "Building sDesktop now..."
 	$(LD) $(LDFLAGS) $(LIBC)/build/crt0.o $(OBJS)         \
-		$(PUI_PARSER_LIB) $(PSF_LIB) $(LIBC)/build/libc.a \
+		$(PUI_PARSER_LIB) $(PSF_LIB) $(BMP_LIB) $(LIBC)/build/libc.a \
 		-o $@
 
 	@echo "sDesktop was succesfully built!"
@@ -124,6 +128,9 @@ $(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
 $(PSF_LIB): $(PSF_SRCS) $(PSF_DIR)/Makefile
 	$(MAKE) -C $(PSF_DIR)
 
+$(BMP_LIB): $(BMP_SRCS) $(BMP_DIR)/Makefile
+	$(MAKE) -C $(BMP_DIR)
+
 $(LIBC)/build/crt0.o $(LIBC)/build/libc.a:
 	$(MAKE) -C $(LIBC)
 
@@ -145,6 +152,7 @@ clean:
 
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
 	@if [ -f libdesktop/Makefile ]; then $(MAKE) -C libdesktop clean; fi
+	@if [ -f libbmp/Makefile ]; then $(MAKE) -C libbmp clean; fi
 	@if [ -f tools/ipc/Makefile ]; then $(MAKE) -C tools/ipc clean; fi
 
 libdesktop:

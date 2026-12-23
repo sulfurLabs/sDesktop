@@ -21,8 +21,12 @@ PUI_LIB := $(PUI_DIR)/build-linux/libpui.a
 PSF_DIR := libpsf
 PSF_LIB := $(PSF_DIR)/build-linux/libpsf.a
 
+BMP_DIR := libbmp
+BMP_LIB := $(BMP_DIR)/build-linux/libbmp.a
+
 PUI_SRCS := $(shell find $(PUI_DIR)/src $(PUI_DIR)/libinclude -type f \( -name '*.c' -o -name '*.h' \))
 PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
+BMP_SRCS := $(wildcard $(BMP_DIR)/*.c $(BMP_DIR)/*.h)
 
 RES_DIR := resources
 RES_FILES := $(shell find $(RES_DIR) -type f)
@@ -64,8 +68,8 @@ BIN := $(BUILD)/sDesktop-linux
 
 all: $(BIN) $(IPCTEST)
 
-$(BIN): $(OBJS) $(PUI_LIB) $(PSF_LIB)
-	$(CC) $(LDFLAGS) $(OBJS) $(PUI_LIB) $(PSF_LIB) -o $@
+$(BIN): $(OBJS) $(PUI_LIB) $(PSF_LIB) $(BMP_LIB)
+	$(CC) $(LDFLAGS) $(OBJS) $(PUI_LIB) $(PSF_LIB) $(BMP_LIB) -o $@
 	@echo "linux desktop binary: $@"
 
 $(LIBDESKTOP_LIB): $(LIBDESKTOP_SRCS) $(LIBDESKTOP_DIR)/Makefile.linux \
@@ -81,6 +85,9 @@ $(PUI_LIB): $(PUI_SRCS) $(PUI_DIR)/Makefile.linux $(PSF_DIR)/psf.h
 
 $(PSF_LIB): $(PSF_SRCS) $(PSF_DIR)/Makefile.linux
 	$(MAKE) -C $(PSF_DIR) -f Makefile.linux
+
+$(BMP_LIB): $(BMP_SRCS) $(BMP_DIR)/Makefile.linux
+	$(MAKE) -C $(BMP_DIR) -f Makefile.linux
 
 $(BUILD)/%.o: sDesktop/%.c
 	@mkdir -p $(dir $@)
@@ -171,6 +178,7 @@ clean:
 	$(MAKE) -C tools/ipc -f Makefile.linux clean
 	$(MAKE) -C $(PUI_DIR) -f Makefile.linux clean
 	$(MAKE) -C $(PSF_DIR) -f Makefile.linux clean
+	$(MAKE) -C $(BMP_DIR) -f Makefile.linux clean
 
 # simply builds the iso
 iso: $(BIN) $(BUILD)/initramfs.cpio.gz
