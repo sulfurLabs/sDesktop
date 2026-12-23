@@ -31,6 +31,7 @@ OBJS := build/main.o \
         build/display/comp.o \
         build/display/layers.o \
         build/display/fb_sulfur.o \
+        build/display/compositor/multi/damage.o \
         build/input/mouse.o \
         build/input/cursor.o \
         build/input/keyboard.o \
@@ -69,6 +70,7 @@ fetchDeps:
 dirs:
 	mkdir -p build
 	mkdir -p build/display
+	mkdir -p build/display/compositor/multi
 	mkdir -p build/input
 	mkdir -p build/window
 	mkdir -p build/wm
@@ -102,6 +104,7 @@ build/log.o:                      sDesktop/log.c                  ; $(CC) $(CFLA
 build/display/comp.o:             sDesktop/display/comp.c         ; $(CC) $(CFLAGS) -c $< -o $@
 build/display/layers.o:           sDesktop/display/layers.c       ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/display/fb_sulfur.o:        sDesktop/display/fb_sulfur.c    ; $(CC) $(CFLAGS) -c $< -o $@
+build/display/compositor/multi/damage.o: sDesktop/display/compositor/multi/damage.c ; $(CC) $(CFLAGS) -c $< -o $@
 build/input/mouse.o:              sDesktop/input/mouse.c          ; $(CC) $(CFLAGS) -c $< -o $@
 build/input/cursor.o:             sDesktop/input/cursor.c         ; $(CC) $(CFLAGS) -c $< -o $@
 build/input/keyboard.o:           sDesktop/input/keyboard.c       ; $(CC) $(CFLAGS) -c $< -o $@
@@ -128,6 +131,7 @@ clean:
 	rm -f \
 	    build/*.o \
 		build/display/*.o \
+		build/display/compositor/multi/*.o \
 		build/input/*.o \
 		build/window/*.o \
 		build/wm/*.o \

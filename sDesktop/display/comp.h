@@ -11,17 +11,14 @@
 #define COMP_H 1
 
 #include "fb.h"
+#include "compositor/damage.h"
 
 typedef struct
 {
     fb_backend_t fb;
 
     //the damage system so we dont need a full redraw
-    int dirty;
-    int dx;
-    int dy;
-    int dw;
-    int dh;
+    comp_damage_t damage;
 } compositor_t;
 
 int CompInit(compositor_t *comp);

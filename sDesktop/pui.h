@@ -7,8 +7,9 @@
 // FILE: pui.h
 //
 
-#ifndef PYRITUI_H
-#define PYRITUI_H 1
+#ifndef SPUI_H
+//(s)Desktop (p)yrit(U)(I) btw
+#define SPUI_H 1
 
 #include <pui.h>
 

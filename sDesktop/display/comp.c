@@ -15,19 +15,92 @@
 #include "../log.h"
 #include "comp.h"
 
+typedef struct comp_damage_ops
+{
+    int (*Init)(
+        comp_damage_t *damage,
+        int width,
+        int height
+    );
+
+    void (*Destroy)(
+        comp_damage_t *damage
+    );
+    void (*AddRect)(
+        comp_damage_t *damage,
+        int screen_w,
+        int screen_h,
+        int x,
+        int y,
+        int w,
+        int h
+    );
+
+    int (*IsDirty)(
+        const comp_damage_t *damage
+    );
+    int (*GetRect)(
+        const comp_damage_t *damage,
+        int *x,
+        int *y,
+        int *w,
+        int *h
+    );
+
+    void (*Reset)(
+        comp_damage_t *damage
+    );
+} comp_damage_ops_t;
+
+static const comp_damage_ops_t DamageOps[] =
+{
+    [COMP_DAMAGE_MULTI] =
+    {
+        .Init = MultiDamageInit,
+        .Destroy = MultiDamageDestroy,
+        .AddRect = MultiDamageAddRect,
+        .IsDirty = MultiDamageIsDirty,
+        .GetRect = MultiDamageGetRect,
+        .Reset = MultiDamageReset,
+    },
+
+    [COMP_DAMAGE_TILE] =
+    {
+        //TODO:
+        // Tilebased damage system
+        // only for GPU tho
+    },
+};
+
+static const comp_damage_ops_t *CompDamageOps(comp_damage_id_t id)
+{
+    if (id < 0 || id >= COMP_DAMAGE_COUNT) return NULL;
+
+    return &DamageOps[id];
+}
+
 int CompInit(compositor_t *comp)
 {
+    const comp_damage_ops_t *ops;
+
     if (!comp) return 0;
     memset(comp, 0, sizeof(*comp));
 
     if (fbInit(&comp->fb) == 0) return 0;
 
-    //full draw cuz its the first draw
-    comp->dirty = 1;
-    comp->dx = 0;
-    comp->dy = 0;
-    comp->dw = comp->fb.width;
-    comp->dh = comp->fb.height;
+    comp->damage.backend = COMP_DAMAGE_MULTI;
+    ops = CompDamageOps(comp->damage.backend);
+
+    if (!ops || !ops->Init)
+    {
+        return 0;
+    }
+    if (!ops->Init(&comp->damage, comp->fb.width, comp->fb.height))
+    {
+        fbUnInit(&comp->fb);
+
+        return 0;
+    }
 
     return 1;
 }
@@ -35,7 +108,12 @@ int CompInit(compositor_t *comp)
 
 void CompUnInit(compositor_t *comp)
 {
+    const comp_damage_ops_t *ops;
+
     if (!comp) return;
+
+    ops = CompDamageOps(comp->damage.backend);
+    if (ops && ops->Destroy) ops->Destroy(&comp->damage);
 
     fbUnInit(&comp->fb);
 }
@@ -44,6 +122,7 @@ void CompUnInit(compositor_t *comp)
 void CompSetSize(compositor_t *comp, int width, int height)
 {
     unsigned int *back;
+    const comp_damage_ops_t *ops;
 
     //for the shadow buffer which needs the new size
     back = malloc((size_t)width * height * 4);
@@ -58,35 +137,38 @@ void CompSetSize(compositor_t *comp, int width, int height)
     comp->fb.height = height;
 
     //everything changed this would be a full redraw
-    comp->dirty = 1;
-    comp->dx = 0;
-    comp->dy = 0;
-    comp->dw = width;
-    comp->dh = height;
+    ops = CompDamageOps(comp->damage.backend);
+    if (ops && ops->Reset) ops->Reset(&comp->damage);
+    if (ops && ops->AddRect)
+    {
+        ops->AddRect(&comp->damage, width, height, 0, 0, width, height);
+    }
 }
 
 
 void CompRun(compositor_t *comp)
 {
+    const comp_damage_ops_t *ops;
+
     if (!comp) return;
 
+    ops = CompDamageOps(comp->damage.backend);
+
     //we present and then clean
-    if (comp->dirty) fbFlush(
-        &comp->fb,
-        comp->dx,
-        comp->dy,
-        comp->dw,
-        comp->dh
-    );
+    if (ops && ops->IsDirty && ops->IsDirty(&comp->damage))
+    {
+        int x, y, w, h;
+
+        if (ops->GetRect && ops->GetRect(&comp->damage, &x, &y, &w, &h))
+        {
+            fbFlush(&comp->fb, x, y, w, h);
+        }
+    }
 
     fbPoll(&comp->fb);
 
     //sets the damage to 0
-    comp->dirty = 0;
-    comp->dx = 0;
-    comp->dy = 0;
-    comp->dw = 0;
-    comp->dh = 0;
+    if (ops && ops->Reset) ops->Reset(&comp->damage);
 }
 
 
@@ -97,47 +179,35 @@ void CompDamage(
     int w,
     int h
 ){
-    int ex;
-    int ey;
-    int nx;
-    int ny;
+    const comp_damage_ops_t *ops;
 
-    if (w <= 0 || h <= 0) return;
+    if (!comp) return;
 
-    //to screen
-    if (x < 0) {  w += x;  x = 0;  }
-    if (y < 0) {  h += y;  y = 0;  }
-    if (x + w > comp->fb.width) w = comp->fb.width - x;
-    if (y + h > comp->fb.height) h = comp->fb.height - y;
-    if (w <= 0 || h <= 0) return;
+    ops = CompDamageOps(comp->damage.backend);
+    if (!ops || !ops->AddRect) return;
 
-    if (!comp->dirty)
-    {
-        comp->dirty = 1;
-        comp->dx = x;
-        comp->dy = y;
-        comp->dw = w;
-        comp->dh = h;
-
-        return;
-    }
-
-    //expands the box
-    nx = comp->dx < x ? comp->dx : x;
-    ny = comp->dy < y ? comp->dy : y;
-    ex = comp->dx + comp->dw > x + w ? comp->dx + comp->dw : x + w;
-    ey = comp->dy + comp->dh > y + h ? comp->dy + comp->dh : y + h;
-
-    comp->dx = nx;
-    comp->dy = ny;
-    comp->dw = ex - nx;
-    comp->dh = ey - ny;
+    ops->AddRect(
+        &comp->damage,
+        CompWidth(comp),
+        CompHeight(comp),
+        x,
+        y,
+        w,
+        h
+    );
 }
 
 
 int CompIsDirty(compositor_t *comp)
 {
-    return comp->dirty;
+    const comp_damage_ops_t *ops;
+
+    if (!comp) return 0;
+
+    ops = CompDamageOps(comp->damage.backend);
+    if (!ops || !ops->IsDirty) return 0;
+
+    return ops->IsDirty(&comp->damage);
 }
 
 
@@ -148,10 +218,14 @@ void CompDirtyRect(
     int *w,
     int *h
 ){
-    *x = comp->dx;
-    *y = comp->dy;
-    *w = comp->dw;
-    *h = comp->dh;
+    const comp_damage_ops_t *ops;
+
+    if (!comp) return;
+
+    ops = CompDamageOps(comp->damage.backend);
+    if (!ops || !ops->GetRect) return;
+
+    ops->GetRect(&comp->damage, x, y, w, h);
 }
 
 
