@@ -7,7 +7,8 @@
 // FILE: event.h
 //
 
-#pragma once
+#ifndef EVENT_H
+#define EVENT_H 1
 
 #include <stdint.h>
 
@@ -120,3 +121,5 @@ static inline void EventPushKey(event_queue_t *q, int code, int down)
 
     EventPush(q, &ev);
 }
+
+#endif

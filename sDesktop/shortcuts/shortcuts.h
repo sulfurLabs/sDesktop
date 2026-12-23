@@ -7,7 +7,8 @@
 // FILE: shortcuts.h
 //
 
-#pragma once
+#ifndef SHORTCUTS_H
+#define SHORTCUTS_H 1
 
 #include "keys.h"
 #include "../input/event.h"
@@ -21,3 +22,5 @@ void ShortcutWindowRefresh(wm_t *wm);
 //this file
 void ShortcutsHandleEvent(wm_t *wm, const event_t *ev);
 void ShortcutsReset(void);
+
+#endif

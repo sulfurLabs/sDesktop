@@ -7,7 +7,8 @@
 // FILE: pui.h
 //
 
-#pragma once
+#ifndef PYRITUI_H
+#define PYRITUI_H 1
 
 #include <pui.h>
 
@@ -18,3 +19,5 @@ void PyritUILoad(const char *path);
 void PyritUIDesktopSync(compositor_t *comp);
 int PyritUIDesktopInput(compositor_t *comp, const pui_InputEvent *event);
 int PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h);
+
+#endif /*pui.h */

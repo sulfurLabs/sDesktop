@@ -7,6 +7,9 @@
 // FILE: log.h
 //
 
-#pragma once
+#ifndef LOGGING_H
+#define LOGGING_H 1
 
 void Log(char* msg);
+
+#endif /*log.h */

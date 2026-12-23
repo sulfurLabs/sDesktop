@@ -7,7 +7,8 @@
 // FILE: shortcuts.h
 //
 
-#pragma once
+#ifndef KEYS_H
+#define KEYS_H 1
 
 //the important $mod key
 #define SHORTCUT_MOD KEY_LEFTMETA
@@ -33,3 +34,5 @@
 //modifier flags
 #define SHORTCUT_MOD_NONE  0
 #define SHORTCUT_MOD_SHIFT (1 << 0)
+
+#endif

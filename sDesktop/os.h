@@ -7,7 +7,8 @@
 // FILE: os.h
 //
 
-#pragma once
+#ifndef OS_H
+#define OS_H 1
 
 //oss/OSS/Oss (operating system specific)
 //
@@ -54,4 +55,6 @@
         return 0;
     }
 */
+#endif
+
 #endif

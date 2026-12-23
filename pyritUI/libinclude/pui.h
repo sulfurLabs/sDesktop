@@ -7,7 +7,8 @@
 // FILE: pui.h
 //
 
-#pragma once
+#ifndef PYRITUI_H
+#define PYRITUI_H 1
 
 #include <stddef.h>
 #include <stdint.h>
@@ -170,3 +171,5 @@ struct pyrit
 
 //pyrit. prefix
 extern const struct pyrit pyrit;
+
+#endif /*pui.h */

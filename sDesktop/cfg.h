@@ -7,7 +7,8 @@
 // FILE: cfg.h
 //
 
-#pragma once
+#ifndef CONFIG_H
+#define CONFIG_H 1
 
 #define DEBUGOUT 1
 #define PUIDEBUGOUT 0
@@ -19,3 +20,5 @@
     //sulfurOS doesnt have /home
     #define PUI_DM_CONFIG "/users/pc/.config/desktop/desktop.pui"
 #endif
+
+#endif /*cfg.h */
