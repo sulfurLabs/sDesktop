@@ -145,7 +145,7 @@ int main(void)
             bg
         );*/
 
-        DesktopLayersRender(
+        int rendered = DesktopLayersRender(
             &layers,
             0,
             0,
@@ -154,8 +154,23 @@ int main(void)
         );
 
         //WMComposite(&wm);
-        DrawMouse(&comp, &cursor);
-        CompRun(&comp);
+        if (!rendered)
+        {
+            //keep full screen damage so the loop retries it
+            CompDamage(
+                &comp,
+                0,
+                0,
+                CompWidth(&comp),
+                CompHeight(&comp)
+            );
+            fbPoll(&comp.fb);
+        }
+        else
+        {
+            DrawMouse(&comp, &cursor);
+            CompRun(&comp);
+        }
     }
 
     event_queue_t events;
@@ -304,12 +319,22 @@ int main(void)
                 CompDirtyRect(&comp, &x, &y, &w, &h);
 
                 //redraws inside the damage box
-                DesktopLayersRender(&layers, x, y, w, h);
-
-                DrawMouse(&comp, &cursor);
+                if (!DesktopLayersRender(&layers, x, y, w, h))
+                {
+                    //keep the damage so the loop retries it
+                    CompDamage(&comp, x, y, w, h);
+                    fbPoll(&comp.fb);
+                }
+                else
+                {
+                    DrawMouse(&comp, &cursor);
+                    CompRun(&comp);
+                }
             }
-
-            CompRun(&comp);
+            else
+            {
+                CompRun(&comp);
+            }
 
             //idle
             usleep(16000);

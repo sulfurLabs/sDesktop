@@ -7,7 +7,8 @@
 // FILE: ipc.h
 //
 
-#pragma once
+#ifndef IPC_H
+#define IPC_H 1
 
 #define IPC_DESKTOP_NAME "sdesktop"
 
@@ -90,3 +91,8 @@ int FileShareInit(const char *path, const char *name);
 int FileShareUnInit(void);
 int FileShareSend(const ipc_msg_t *msg);
 int FileShareRecv(ipc_msg_t *msg);
+
+//linux ipc
+//...
+
+#endif

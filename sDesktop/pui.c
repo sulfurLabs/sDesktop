@@ -192,13 +192,13 @@ int PyritUIDesktopInput(
     return status;
 }
 
-void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
+int PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
 {
     pui_Target target;
     pui_Event event = { 0 };
 
-    if (!comp || !comp->fb.back) return;
-    if (w <= 0 || h <= 0) return;
+    if (!comp || !comp->fb.back) return 0;
+    if (w <= 0 || h <= 0) return 1;
 
     PyritUIDesktopSync(comp);
 
@@ -219,7 +219,7 @@ void PyritUIDesktopDraw(compositor_t *comp, int x, int y, int w, int h)
     event.owner = &DesktopOwner;
     event.request.render.target = &target;
 
-    pyrit.Event(&event);
+    return pyrit.Event(&event);
 }
 
 void PyritUILoad(const char *path)

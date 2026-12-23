@@ -22,10 +22,10 @@ static int DesktopLayerRender(
     if (!layers) return 0;
 
     comp = layers->comp;
-    if (!comp) return 0;
+    if (!comp || !comp->fb.back) return 0;
 
     createRect(comp, x, y, w, h, layers->background);
-    PyritUIDesktopDraw(comp, x, y, w, h);
+    if (!PyritUIDesktopDraw(comp, x, y, w, h)) return 0;
 
     return 1;
 }
@@ -37,11 +37,19 @@ static int WindowLayerRender(
     int w,
     int h
 ){
-    if (!layers || !layers->wm) return 0;
+    if (!layers || !layers->comp || !layers->wm) return 0;
+    if (!layers->wm->comp) return 0;
 
     WMCompositeRegion(layers->wm, x, y, w, h);
 
     return 1;
+}
+
+static int WindowCaptureActive(const wm_t *wm)
+{
+    if (!wm) return 0;
+
+    return wm->pressed_win != NULL || wm->dragging || wm->resizing;
 }
 
 static desktop_layer_input_t WindowLayerInput(
@@ -49,12 +57,14 @@ static desktop_layer_input_t WindowLayerInput(
     const event_t *event,
     int mouse_x,
     int mouse_y,
-    int blocked
+    int blocked,
+    int captured_above
 ){
     wm_t *wm;
     int covered;
+    int had_capture;
 
-    (void)blocked;
+    //(void)blocked;
 
     if (!layers || !layers->wm || !event) return DESKTOP_LAYER_INPUT_PASS;
     if (
@@ -63,13 +73,45 @@ static desktop_layer_input_t WindowLayerInput(
     ) return DESKTOP_LAYER_INPUT_PASS;
 
     wm = layers->wm;
+    had_capture = WindowCaptureActive(wm);
 
-    WMHandleInput(wm, event, mouse_x, mouse_y);
+    WMHandleInput(wm, event, mouse_x, mouse_y, blocked, captured_above);
+
+    if (captured_above) return DESKTOP_LAYER_INPUT_PASS;
+
+    if (blocked)
+    {
+        if (
+            had_capture &&
+            (
+                event->type == EV_MOUSE_MOVE ||
+                (
+                    event->type == EV_MOUSE_BUTTON &&
+                    event->code == 1 &&
+                    !event->value
+                )
+            )
+        ){
+            return DESKTOP_LAYER_INPUT_CAPTURED;
+        }
+
+        return DESKTOP_LAYER_INPUT_PASS;
+    }
+    if (
+        event->type == EV_MOUSE_MOVE ||
+        (
+            event->type == EV_MOUSE_BUTTON &&
+            event->code == 1 &&
+            !event->value
+        )
+    ) {
+        if (had_capture) return DESKTOP_LAYER_INPUT_CAPTURED;
+    }
 
     covered = WMWindowAt(wm, mouse_x, mouse_y) != NULL;
     if (!covered) return DESKTOP_LAYER_INPUT_PASS;
 
-    if (wm->pressed_win || wm->dragging || wm->resizing)
+    if (WindowCaptureActive(wm))
     {
         return DESKTOP_LAYER_INPUT_CAPTURED;
     }
@@ -77,12 +119,31 @@ static desktop_layer_input_t WindowLayerInput(
     return DESKTOP_LAYER_INPUT_HANDLED;
 }
 
+static void DesktopCancelCapture(
+    compositor_t *comp,
+    desktop_layers_t *layers
+){
+    pui_InputEvent cancel = { 0 };
+
+    if (!comp || !layers || !layers->desktopPressed) return;
+
+    cancel.type = PUI_INPUT_POINTER_BUTTON;
+    cancel.x = -1;
+    cancel.y = -1;
+    cancel.button = PUI_INPUT_BUTTON_LEFT;
+    cancel.pressed = 0;
+
+    PyritUIDesktopInput(comp, &cancel);
+    layers->desktopPressed = 0;
+}
+
 static desktop_layer_input_t DesktopLayerInput(
     desktop_layers_t *layers,
     const event_t *event,
     int mouse_x,
     int mouse_y,
-    int blocked
+    int blocked,
+    int captured_above
 ){
     compositor_t *comp;
 
@@ -90,6 +151,10 @@ static desktop_layer_input_t DesktopLayerInput(
 
     comp = layers->comp;
 
+    if (captured_above)
+    {
+        DesktopCancelCapture(comp, layers);
+    }
     if (event->type == EV_MOUSE_MOVE)
     {
         pui_InputEvent puiEv = { 0 };
@@ -118,18 +183,7 @@ static desktop_layer_input_t DesktopLayerInput(
         if (event->value)
         {
             //a new press drops any older desktop capture
-            if (layers->desktopPressed)
-            {
-                pui_InputEvent cancel = { 0 };
-
-                cancel.type = PUI_INPUT_POINTER_BUTTON;
-                cancel.x = -1;
-                cancel.y = -1;
-                cancel.button = PUI_INPUT_BUTTON_LEFT;
-                cancel.pressed = 0;
-                PyritUIDesktopInput(comp, &cancel);
-                layers->desktopPressed = 0;
-            }
+            DesktopCancelCapture(comp, layers);
 
             if (!blocked)
             {
@@ -158,6 +212,8 @@ static desktop_layer_input_t DesktopLayerInput(
         }
         else
         {
+            if (captured_above) return DESKTOP_LAYER_INPUT_PASS;
+
             if (layers->desktopPressed || !blocked)
             {
                 //captured releases always go back to the desktop
@@ -240,6 +296,7 @@ int DesktopLayersInput(
     int mouse_y
 ){
     int blocked = 0;
+    int captured_above = 0;
     desktop_layer_input_t result = DESKTOP_LAYER_INPUT_PASS;
 
     if (!layers || !event) return DESKTOP_LAYER_INPUT_PASS;
@@ -251,7 +308,14 @@ int DesktopLayersInput(
 
         if (!layer->Input) continue;
 
-        status = layer->Input(layers, event, mouse_x, mouse_y, blocked);
+        status = layer->Input(
+            layers,
+            event,
+            mouse_x,
+            mouse_y,
+            blocked,
+            captured_above
+        );
 
         if (status != DESKTOP_LAYER_INPUT_PASS)
         {
@@ -259,6 +323,7 @@ int DesktopLayersInput(
 
             if (status == DESKTOP_LAYER_INPUT_CAPTURED)
             {
+                captured_above = 1;
                 result = DESKTOP_LAYER_INPUT_CAPTURED;
             }
             else if (result != DESKTOP_LAYER_INPUT_CAPTURED)

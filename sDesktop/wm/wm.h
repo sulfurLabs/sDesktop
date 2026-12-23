@@ -72,7 +72,14 @@ void WMWindowHidden(wm_t *wm, window_t *win);
 void WMCompositeRegion(wm_t *wm, int x, int y, int w, int h);
 void WMComposite(wm_t *wm);
 void WMBlitWindow(wm_t *wm, window_t *win);
-void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my);
+void WMHandleInput(
+    wm_t *wm,
+    const event_t *ev,
+    int mx,
+    int my,
+    int blocked,
+    int captured_above
+);
 
 window_t *WMWindowAt(wm_t *wm, int x, int y);
 int WMResizeAt(wm_t *wm, int x, int y);

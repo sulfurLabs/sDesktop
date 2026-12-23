@@ -786,9 +786,75 @@ static void WMPuiCancel(window_t *win)
     WindowHandleInput(win, &ev);
 }
 
-void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
+static int WMCaptureActive(const wm_t *wm)
 {
+    if (!wm) return 0;
+
+    return wm->pressed_win != NULL || wm->dragging || wm->resizing;
+}
+
+static void WMDropWindowCapture(wm_t *wm)
+{
+    if (!wm) return;
+
+    if (wm->pressed_win)
+    {
+        window_t *old = wm->pressed_win;
+
+        wm->pressed_win = NULL;
+        if (WMWindowListed(wm, old)) WMPuiCancel(old);
+    }
+
+    wm->dragging = 0;
+    wm->drag_win = -1;
+    wm->resizing = 0;
+    wm->resize_win = -1;
+    wm->resize_dir = WM_RESIZE_NONE;
+}
+
+static void WMClearWindowHover(wm_t *wm)
+{
+    if (!wm) return;
+    if (!wm->hover_win) return;
+
+    if (WMWindowListed(wm, wm->hover_win) && wm->hover_win->visible)
+    {
+        WMPuiLeave(wm->hover_win);
+    }
+
+    wm->hover_win = NULL;
+}
+
+void WMHandleInput(
+    wm_t *wm,
+    const event_t *ev,
+    int mx,
+    int my,
+    int blocked,
+    int captured_above
+){
     if (!wm || !ev) return;
+
+    if (blocked || captured_above)
+    {
+        WMClearWindowHover(wm);
+
+        if (captured_above)
+        {
+            WMDropWindowCapture(wm);
+            return;
+        }
+        if (ev->type == EV_MOUSE_BUTTON && ev->code == 1 && ev->value)
+        {
+            WMDropWindowCapture(wm);
+            return;
+        }
+
+        if (!WMCaptureActive(wm))
+        {
+            return;
+        }
+    }
 
     if (ev->type == EV_MOUSE_BUTTON && ev->code == 1)
     {
@@ -862,7 +928,7 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
             wm->resize_dir = WM_RESIZE_NONE;
         }
 
-        WMUpdateCursor(wm, mx, my);
+        if (!blocked) WMUpdateCursor(wm, mx, my);
     }
     else if (ev->type == EV_MOUSE_MOVE)
     {
@@ -885,7 +951,10 @@ void WMHandleInput(wm_t *wm, const event_t *ev, int mx, int my)
             }
         }
 
-        WMUpdateCursor(wm, mx, my);
-        WMRouteWindowMove(wm, mx, my);
+        if (!blocked)
+        {
+            WMUpdateCursor(wm, mx, my);
+            WMRouteWindowMove(wm, mx, my);
+        }
     }
 }

@@ -7,7 +7,8 @@
 // FILE: server.h
 //
 
-#pragma once
+#ifndef SERVER_H
+#define SERVER_H 1
 
 #include "../wm/wm.h"
 
@@ -16,3 +17,5 @@ int DesktopIpcInit(void);
 // shouldnt be a big performance problem
 void DesktopIpcProcess(wm_t *wm);
 void DesktopIpcUnInit(void);
+
+#endif

@@ -62,7 +62,8 @@ typedef struct desktop_layer
         const event_t *event,
         int mouse_x,
         int mouse_y,
-        int blocked
+        int blocked,
+        int captured_above
     );
 } desktop_layer_t;
 
