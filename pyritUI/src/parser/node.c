@@ -16,6 +16,7 @@
 #include "context.h"
 #include "lexer.h"
 #include "../commands.h"
+#include "../gen.h"
 
 static int nodeCount;
 
@@ -498,6 +499,9 @@ void pui_NodeFree(pui_Node *n)
 
     pui_NodeFree(n->kids);
     pui_NodeFree(n->next);
+
+    pui_ImageFree(n->imageData);
+    free(n->imagePath);
 
     if (n->font) free(n->font);
     if (n->hover)

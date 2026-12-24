@@ -17,7 +17,7 @@ LIBC   ?= ../third_party/libc
 CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
           -fno-PIE -fno-pic -m64 -march=x86-64 -mno-sse -mno-sse2    \
           -mno-mmx -mno-red-zone -Wall -Wextra -std=gnu11            \
-          -I$(LIBC)/include -Ilibinclude -Isrc -I../libpsf
+          -I$(LIBC)/include -Ilibinclude -Isrc -I../libpsf -I../libbmp
 
 PARSER_SRCS := src/parser/parse.c       \
         src/parser/lexer.c              \
@@ -33,16 +33,18 @@ PARSER_SRCS := src/parser/parse.c       \
         src/functions/button.c          \
         src/functions/label.c           \
         src/functions/text.c            \
+        src/functions/image.c           \
         src/functions/style.c           \
         src/functions/misc.c            \
         src/text/utf8.c                 \
         src/text/font.c                 \
         src/text/render.c               \
+        src/image/image.c               \
         src/pui.c                       \
         src/event.c                     \
         src/damage.c
 
-HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h
+HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h ../libbmp/bmp.h
 
 OBJS := $(PARSER_SRCS:%.c=build/%.o)
 

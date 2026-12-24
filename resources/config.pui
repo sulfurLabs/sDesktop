@@ -1,4 +1,5 @@
 Define Background argb(255, 0, 0, 80)
+Define BackgroundImage "/users/pc/.config/desktop/wallpapers/10.bmp"
 //Define Background "$HOME/wallpapers/"
 
 //Styles

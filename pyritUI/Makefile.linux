@@ -12,7 +12,7 @@ AR     := ar
 RANLIB := ranlib
 
 CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ \
-          -Ilibinclude -Isrc -I../libpsf
+          -Ilibinclude -Isrc -I../libpsf -I../libbmp
 
 BUILD := build-linux
 
@@ -30,16 +30,18 @@ SRCS := src/parser/parse.c        \
         src/functions/button.c    \
         src/functions/label.c     \
         src/functions/text.c      \
+        src/functions/image.c     \
         src/functions/style.c     \
         src/functions/misc.c      \
         src/text/utf8.c           \
         src/text/font.c           \
         src/text/render.c         \
+        src/image/image.c         \
         src/pui.c                 \
         src/event.c               \
         src/damage.c
 
-HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h
+HDRS := $(shell find src libinclude -type f -name '*.h') ../libpsf/psf.h ../libbmp/bmp.h
 
 OBJS := $(SRCS:%.c=$(BUILD)/%.o)
 

@@ -10,11 +10,12 @@ SetContext(Desktop)
         Style(
             height(fill),
             width(fill),
+            //fallback
             bg(Background)
         )
     ){
         //                width, height
-        Image(Background, fill,  fill)
+        Image(BackgroundImage, fill,  fill)
     }
 
     Container(

@@ -8,6 +8,7 @@
 //
 
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <pui.h>
@@ -17,6 +18,7 @@
 #include "exec.h"
 #include "value.h"
 #include "../commands.h"
+#include "../gen.h"
 #include "../text/font.h"
 #include "../text/render.h"
 #include "../text/utf8.h"
@@ -297,6 +299,8 @@ static void DrawTextNode(
     int gw;
     int gh;
     int textWidth;
+    int tx = inner.x;
+    int ty = inner.y;
 
     font = pui_FontGet(l->font);
     if (!font) return;
@@ -309,10 +313,10 @@ static void DrawTextNode(
 
         textWidth = TextLineWidth(text, gw);
 
-        inner.x = ClampInt(
+        tx = ClampInt(
             (long long)inner.x + AlignOffset(alignH, inner.w, textWidth)
         );
-        inner.y = ClampInt(
+        ty = ClampInt(
             (long long)inner.y + AlignOffset(alignV, inner.h, gh)
         );
     }
@@ -326,8 +330,8 @@ static void DrawTextNode(
     pui_TextDraw(
         l->t,
         l->stride,
-        inner.x,
-        inner.y,
+        tx,
+        ty,
         inner.w,
         inner.h,
         vis.x,
@@ -339,6 +343,82 @@ static void DrawTextNode(
         text,
         wrap
     );
+}
+
+static int ResolveImagePath(
+    const pui_Ast *expr,
+    pui_Context *context,
+    char *out,
+    int max
+){
+    if (!expr || !out || max <= 0) return 0;
+
+    //LoadImage(path) is just a marker
+    if (
+        expr->kind == PUI_AST_CALL &&
+        expr->text &&
+        !strcmp(expr->text, "LoadImage") &&
+        expr->argCount == 1
+    ){
+        return pui_ResolveLabel(expr->args[0], context, out, max);
+    }
+
+    return pui_ResolveLabel(expr, context, out, max);
+}
+
+static void ClearNodeImage(pui_Node *n)
+{
+    if (!n) return;
+
+    pui_ImageFree(n->imageData);
+    n->imageData = NULL;
+
+    free(n->imagePath);
+    n->imagePath = NULL;
+}
+
+static void DrawImageNode(
+    pui_Render *l,
+    pui_Node *n,
+    pui_Rect inner,
+    pui_Rect childClip
+){
+    char path[PUI_PATH_MAX];
+    pui_Rect vis;
+
+    if (!n || !n->image) return;
+
+    if (
+        !ResolveImagePath(
+            n->image,
+            l->context,
+            path,
+            sizeof(path)
+        ) ||
+        !path[0]
+    ){
+        ClearNodeImage(n);
+
+        return;
+    }
+
+    if (!n->imagePath || strcmp(n->imagePath, path) != 0)
+    {
+        ClearNodeImage(n);
+
+        n->imagePath = strdup(path);
+        if (!n->imagePath) return;
+
+        n->imageData = pui_ImageLoad(path);
+    }
+
+    if (!n->imageData) return;
+
+    vis = VisibleClip(l, childClip, inner);
+
+    if (vis.w <= 0 || vis.h <= 0) return;
+
+    pui_ImageDraw(n->imageData, l->t, l->stride, inner, vis);
 }
 
 //cuz RenderChildren needs RenderNode
@@ -685,6 +765,11 @@ static void RenderNode(
                 pui_NodeAlignV(n)
             );
         }
+    }
+
+    if (n->image && (n->caps & PUI_CAP_IMAGE))
+    {
+        DrawImageNode(l, n, inner, childClip);
     }
 
     RenderChildren(

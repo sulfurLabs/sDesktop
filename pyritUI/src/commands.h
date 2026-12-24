@@ -62,6 +62,7 @@
 #define PUI_CAP_LABEL  (1u << 1)       //draws its first value as text
 #define PUI_CAP_WRAP   (1u << 2)      //text wrap
 #define PUI_CAP_FIXED_WIDTH (1u << 3) //no default width fill
+#define PUI_CAP_IMAGE       (1u << 4) //draws its first value as an image
 
 typedef struct pui_Call pui_Call;
 

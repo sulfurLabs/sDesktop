@@ -20,6 +20,7 @@
 #include "functions/button.h"
 #include "functions/label.h"
 #include "functions/text.h"
+#include "functions/image.h"
 #include "functions/style.h"
 #include "functions/misc.h"
 
@@ -30,7 +31,7 @@ static const pui_Cmd builtins[] =
     { "Button",    PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Button,    NULL },
     { "Label",     PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Label,     NULL },
     { "Text",      PUI_CMD_ELEMENT,  PUI_BLOCK_SCOPE,  pui_Text,      NULL },
-    { "Image",     PUI_CMD_ELEMENT,  PUI_BLOCK_NONE,   pui_Quiet,     NULL },
+    { "Image",     PUI_CMD_ELEMENT,  PUI_BLOCK_NONE,   pui_ImageElement, NULL },
 
     //style functions
     { "Style",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE,   pui_Style,      NULL, PUI_ARGS_AST },
@@ -105,7 +106,7 @@ static const pui_ElementInfo elementInfo[] =
     { "Button",    PUI_STYLE_BOX | PUI_STYLE_LAYOUT, PUI_CAP_CLICK | PUI_CAP_FIXED_WIDTH },
     { "Label",     PUI_STYLE_BOX, PUI_CAP_LABEL },
     { "Text",      PUI_STYLE_BOX, PUI_CAP_LABEL | PUI_CAP_WRAP },
-    { "Image",     0, 0 }, //cuz we dont have images yet
+    { "Image",     PUI_STYLE_BOX, PUI_CAP_IMAGE }, //draws its path inside the box
 };
 
 static const pui_ElementInfo *ElementInfoFor(const char *name)

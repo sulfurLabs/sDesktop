@@ -57,6 +57,7 @@ struct pui_Ast;
 struct pui_ExecContext;
 struct pui_Element;
 struct pui_Context;
+struct pui_Image;
 
 //one element of the ui tree
 typedef struct pui_Node
@@ -102,6 +103,9 @@ typedef struct pui_Node
     struct pui_Element *hover; //sparse hover style
 
     struct pui_Ast *label;
+    struct pui_Ast *image;
+    struct pui_Image *imageData; //decoded image
+    char *imagePath; //last path (resolved)
     struct pui_Ast *onClick;
     struct pui_Ast *onHover;
 
