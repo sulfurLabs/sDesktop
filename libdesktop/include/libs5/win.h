@@ -22,6 +22,10 @@ typedef struct
         int height,
         int style
     );
+    int (*DestroyWindow)(
+        int window
+    );
+
 } desktop_api_t;
 
 extern desktop_api_t desktop;

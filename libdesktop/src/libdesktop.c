@@ -17,10 +17,57 @@
 #include "ipc/ipc.h"
 
 #define DESKTOP_IPC_TRIES 512
+#define DESKTOP_CLIENT_WINDOW_MAX 64
+
+typedef struct
+{
+    int used;
+    int id;
+} DesktopClientWindow;
 
 static int DesktopConnected;
 static unsigned int DesktopRequestId;
 static char DesktopName[IPC_NAME_MAX];
+static DesktopClientWindow DesktopWindows[DESKTOP_CLIENT_WINDOW_MAX];
+
+static DesktopClientWindow *DesktopWindowFind(int id)
+{
+    if (id <= 0) return NULL;
+
+    for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
+    {
+        if (!DesktopWindows[i].used) continue;
+        if (DesktopWindows[i].id != id) continue;
+
+        return &DesktopWindows[i];
+    }
+
+    return NULL;
+}
+
+static int DesktopWindowAdd(int id)
+{
+    for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
+    {
+        if (DesktopWindows[i].used) continue;
+
+        DesktopWindows[i].used = 1;
+        DesktopWindows[i].id = id;
+
+        return 1;
+    }
+
+    return 0;
+}
+
+static void DesktopWindowRemove(int id)
+{
+    DesktopClientWindow *win = DesktopWindowFind(id);
+
+    if (!win) return;
+
+    memset(win, 0, sizeof(*win));
+}
 
 static int DesktopConnect(void)
 {
@@ -76,6 +123,32 @@ static int DesktopRequest(
     }
 
     return 0;
+}
+
+static int DesktopDestroyRequest(int window)
+{
+    ipc_destroy_window_t req;
+    ipc_destroy_window_reply_t reply;
+    ipc_msg_t msg;
+
+    memset(&req, 0, sizeof(req));
+    req.id = window;
+
+    if (!DesktopRequest(
+        IPC_MSG_DESTROY_WINDOW,
+        &req,
+        sizeof(req),
+        IPC_MSG_DESTROY_WINDOW_REPLY,
+        &msg
+    )) return 0;
+
+    if (msg.size != sizeof(reply)) return 0;
+
+    memcpy(&reply, msg.payload, sizeof(reply));
+
+    if (!reply.ok) return 0;
+
+    return 1;
 }
 
 int sdCheckABI(void)
@@ -151,11 +224,30 @@ static int DesktopCreateWindow(
     if (!reply.ok) return -1;
     if (reply.id < 0) return -1;
 
+    if (!DesktopWindowAdd(reply.id))
+    {
+        DesktopDestroyRequest(reply.id);
+        return -1;
+    }
+
     return reply.id;
+}
+
+static int DesktopDestroyWindow(int window)
+{
+    if (window <= 0) return 0;
+    if (!DesktopWindowFind(window)) return 0;
+
+    if (!DesktopDestroyRequest(window)) return 0;
+
+    DesktopWindowRemove(window);
+
+    return 1;
 }
 
 //all libdesktop/libs5 implementations here
 desktop_api_t desktop =
 {
-    DesktopCreateWindow
+    DesktopCreateWindow,
+    DesktopDestroyWindow
 };

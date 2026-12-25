@@ -72,7 +72,7 @@ SetContext(Window)
                 )
             ){
                 Button(
-                    ID("Close"),
+                    ID("Close16"),
                     Style(
                         width(fill),
                         height(fill),
@@ -96,7 +96,7 @@ SetContext(Window)
                 }
 
                 Button(
-                    ID("Min"),
+                    ID("Min16"),
                     Style(
                         width(fill),
                         height(fill),
@@ -120,7 +120,7 @@ SetContext(Window)
                 }
 
                 Button(
-                    ID("Fill"),
+                    ID("Fill16"),
                     Style(
                         width(fill),
                         height(fill),

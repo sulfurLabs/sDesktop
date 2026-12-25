@@ -29,7 +29,7 @@ SetContext(Desktop)
         )
     ){
         Button(
-            ID("StartButton"),
+            ID("Start16"),
             Style(
                 height(TaskbarButtonHeight),
                 width(80px),

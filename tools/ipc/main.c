@@ -10,6 +10,7 @@
 #include <libs5/s5_0.1.h> //ABI 0.1 from the sDesktop generation 5
 #include <libs5/win.h> // window stuff
 #include <stdio.h>
+#include <unistd.h>
 
 //very simple program to test if ipc even works
 int main(void)
@@ -48,6 +49,13 @@ int main(void)
     }
 
     printf("ipctest: created window %d with success\n", AppWindow);
+    printf("ipctest: closing in 3..2..1.. \n");
+
+    sleep(3);
+
+    desktop.DestroyWindow(AppWindow);
+
+    printf("ipctest: closed, exit now\n");
 
     return 0;
 }

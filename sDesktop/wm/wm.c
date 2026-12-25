@@ -64,6 +64,11 @@ void WMUnInit(wm_t *wm)
 
     wm->hover_win = NULL;
     wm->pressed_win = NULL;
+    wm->dragging = 0;
+    wm->drag_win = -1;
+    wm->resizing = 0;
+    wm->resize_win = -1;
+    wm->resize_dir = WM_RESIZE_NONE;
 
     for (int i = 0; i < wm->count; i++)
     {
@@ -118,10 +123,37 @@ window_t *WMCreateWindow(
 
 static void WMClearWindowRefs(wm_t *wm, window_t *win)
 {
+    int index = -1;
+
     if (!wm || !win) return;
 
     if (wm->hover_win == win) wm->hover_win = NULL;
     if (wm->pressed_win == win) wm->pressed_win = NULL;
+
+    for (int i = 0; i < wm->count; i++)
+    {
+        if (wm->windows[i] == win)
+        {
+            index = i;
+            break;
+        }
+    }
+
+    if (index < 0)
+    {
+        return;
+    }
+    if (wm->dragging && wm->drag_win == index)
+    {
+        wm->dragging = 0;
+        wm->drag_win = -1;
+    }
+    if (wm->resizing && wm->resize_win == index)
+    {
+        wm->resizing = 0;
+        wm->resize_win = -1;
+        wm->resize_dir = WM_RESIZE_NONE;
+    }
 }
 
 void WMWindowHidden(wm_t *wm, window_t *win)
@@ -129,9 +161,9 @@ void WMWindowHidden(wm_t *wm, window_t *win)
     WMClearWindowRefs(wm, win);
 }
 
-void WMDestroyWindow(wm_t *wm, window_t *win)
+int WMDestroyWindow(wm_t *wm, window_t *win)
 {
-    if (!wm || !win) return;
+    if (!wm || !win) return 0;
 
     for (int i = 0; i < wm->count; i++)
     {
@@ -149,8 +181,15 @@ void WMDestroyWindow(wm_t *wm, window_t *win)
             }
 
             WMClearWindowRefs(wm, win);
-            win->wm = NULL;
-            WindowDestroy(win);
+
+            if (wm->dragging && wm->drag_win > i)
+            {
+                wm->drag_win--;
+            }
+            if (wm->resizing && wm->resize_win > i)
+            {
+                wm->resize_win--;
+            }
 
             for (int j = i; j < wm->count - 1; j++)
             {
@@ -158,9 +197,16 @@ void WMDestroyWindow(wm_t *wm, window_t *win)
             }
 
             wm->count--;
-            return;
+            wm->windows[wm->count] = NULL;
+
+            win->wm = NULL;
+            WindowDestroy(win);
+
+            return 1;
         }
     }
+
+    return 0;
 }
 
 static void WMBlitRect(
@@ -343,6 +389,21 @@ window_t *WMWindowAt(wm_t *wm, int x, int y)
             x >= win->x && x < win->x + win->outer_width &&
             y >= win->y && y < win->y + win->outer_height
         ) return win;
+    }
+
+    return NULL;
+}
+
+window_t *WMWindowById(wm_t *wm, int id)
+{
+    if (!wm) return NULL;
+    if (id <= 0) return NULL;
+
+    for (int i = 0; i < wm->count; i++)
+    {
+        window_t *win = wm->windows[i];
+        if (!win) continue;
+        if (win->id == id) return win;
     }
 
     return NULL;

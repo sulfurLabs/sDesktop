@@ -80,7 +80,10 @@ void DesktopIpcProcess(wm_t *wm)
     ipc_abi_reply_t abi_reply;
     ipc_create_window_t win_req;
     ipc_create_window_reply_t win_reply;
+    ipc_destroy_window_t destroy_req;
+    ipc_destroy_window_reply_t destroy_reply;
     window_t *created = NULL;
+    window_t *target = NULL;
 
     if (IpcRecv(&msg) <= 0) return;
 
@@ -132,6 +135,8 @@ void DesktopIpcProcess(wm_t *wm)
 
                 if (created)
                 {
+                    snprintf(created->owner, sizeof(created->owner), "%s", msg.from);
+
                     if (WindowSetTitle(created, win_req.title))
                     {
                         win_reply.ok = 1;
@@ -156,5 +161,36 @@ void DesktopIpcProcess(wm_t *wm)
             //client never got the id so the window is useless
             if (created) WMDestroyWindow(wm, created);
         }
+
+        return;
+    }
+
+    if (msg.type == IPC_MSG_DESTROY_WINDOW)
+    {
+        memset(&destroy_reply, 0, sizeof(destroy_reply));
+
+        if (msg.size == sizeof(destroy_req) && wm)
+        {
+            memcpy(&destroy_req, msg.payload, sizeof(destroy_req));
+
+            if (destroy_req.id > 0)
+            {
+                target = WMWindowById(wm, destroy_req.id);
+
+                if (
+                    target &&
+                    strcmp(target->owner, msg.from) == 0
+                ){
+                    destroy_reply.ok = WMDestroyWindow(wm, target);
+                }
+            }
+        }
+
+        DesktopIpcReply(
+            &msg,
+            IPC_MSG_DESTROY_WINDOW_REPLY,
+            &destroy_reply,
+            sizeof(destroy_reply)
+        );
     }
 }

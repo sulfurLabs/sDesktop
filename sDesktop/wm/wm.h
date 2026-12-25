@@ -67,7 +67,7 @@ window_t *WMCreateWindow(
     int client_width,
     int client_height
 );
-void WMDestroyWindow(wm_t *wm, window_t *win);
+int WMDestroyWindow(wm_t *wm, window_t *win);
 void WMWindowHidden(wm_t *wm, window_t *win);
 void WMCompositeRegion(wm_t *wm, int x, int y, int w, int h);
 void WMComposite(wm_t *wm);
@@ -82,6 +82,7 @@ void WMHandleInput(
 );
 
 window_t *WMWindowAt(wm_t *wm, int x, int y);
+window_t *WMWindowById(wm_t *wm, int id);
 int WMResizeAt(wm_t *wm, int x, int y);
 
 #endif

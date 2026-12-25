@@ -18,6 +18,7 @@
 //TODO:
 // pyritUI should just replace the last lines with "..."
 #define WINDOW_TITLE_MAX 64
+#define WINDOW_OWNER_MAX 32
 
 struct wm;
 
@@ -33,6 +34,7 @@ typedef struct
     int visible;
 
     char title[WINDOW_TITLE_MAX];
+    char owner[WINDOW_OWNER_MAX];
 
     uint32_t *deco; //decoration buffer
     int deco_stride;

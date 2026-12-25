@@ -29,7 +29,10 @@ typedef enum
     IPC_MSG_ABI_REPLY = 4,
 
     IPC_MSG_CREATE_WINDOW = 5,
-    IPC_MSG_CREATE_WINDOW_REPLY = 6
+    IPC_MSG_CREATE_WINDOW_REPLY = 6,
+
+    IPC_MSG_DESTROY_WINDOW = 7,
+    IPC_MSG_DESTROY_WINDOW_REPLY = 8
 } ipc_msg_type_t;
 typedef struct
 {
@@ -67,6 +70,15 @@ typedef struct
     int ok;
     int id;
 } ipc_create_window_reply_t;
+
+typedef struct
+{
+    int id;
+} ipc_destroy_window_t;
+typedef struct
+{
+    int ok;
+} ipc_destroy_window_reply_t;
 
 enum
 {
