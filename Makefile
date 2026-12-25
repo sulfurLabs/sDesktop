@@ -158,6 +158,7 @@ clean:
 	@if [ -f libdesktop/Makefile ]; then $(MAKE) -C libdesktop clean; fi
 	@if [ -f libbmp/Makefile ]; then $(MAKE) -C libbmp clean; fi
 	@if [ -f tools/ipc/Makefile ]; then $(MAKE) -C tools/ipc clean; fi
+	@if [ -f tools/shmtest/Makefile ]; then $(MAKE) -C tools/shmtest clean; fi
 
 libdesktop:
 	$(MAKE) -C libdesktop
@@ -165,8 +166,11 @@ libdesktop:
 ipc: libdesktop
 	$(MAKE) -C tools/ipc
 
+shmtest: libdesktop
+	$(MAKE) -C tools/shmtest
+
 installthemeloc:
 	@chmod +x tools/installthemeloc.sh
 	./tools/installthemeloc.sh
 
-.PHONY: all clean install run libdesktop ipc installthemeloc
+.PHONY: all clean install run libdesktop ipc shmtest installthemeloc
