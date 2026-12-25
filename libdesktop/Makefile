@@ -24,6 +24,7 @@ BUILD := build
 LIB   := $(BUILD)/libdesktop.a
 
 OBJS := $(BUILD)/libdesktop.o \
+        $(BUILD)/winshm.o     \
         $(BUILD)/ipc.o        \
         $(BUILD)/layer.o      \
         $(BUILD)/fileshare.o
@@ -36,6 +37,10 @@ $(LIB): $(OBJS)
 	@echo "libdesktop built for sulfurOS: $@"
 
 $(BUILD)/libdesktop.o: src/libdesktop.c include/libs5/s5_0.1.h include/libs5/win.h $(DESKTOP)/sDesktop/ipc/ipc.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/winshm.o: src/winshm.c include/libs5/winshm.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
