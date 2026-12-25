@@ -14,8 +14,8 @@
 //very simple program to test if ipc even works
 int main(void)
 {
-    int winW = 640;
-    int winH = 480;
+    int winW = 540;
+    int winH = 380;
     int AppWindow;
     #define APP_TITLE "s5 ipc test"
 
@@ -33,7 +33,7 @@ int main(void)
     (
         APP_TITLE,
 
-        100,   100,
+        350,   250,
         winW,
         winH,
 

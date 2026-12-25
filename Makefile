@@ -43,7 +43,8 @@ OBJS := build/main.o \
         build/ipc/ipc.o \
         build/ipc/layer.o \
         build/ipc/fileshare.o \
-        build/ipc/server.o
+        build/ipc/server.o \
+        build/shm/sulfur/shm.o
 
 PUI_PARSER := pyritUI
 PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
@@ -80,6 +81,7 @@ dirs:
 	mkdir -p build/wm
 	mkdir -p build/shortcuts
 	mkdir -p build/ipc
+	mkdir -p build/shm/sulfur
 
 run: build/sDesktop.elf
 	@echo "running OS..."
@@ -121,6 +123,7 @@ build/ipc/ipc.o:                  sDesktop/ipc/ipc.c              ; $(CC) $(CFLA
 build/ipc/layer.o:                sDesktop/ipc/layer.c            ; $(CC) $(CFLAGS) -c $< -o $@
 build/ipc/fileshare.o:            sDesktop/ipc/fileshare.c        ; $(CC) $(CFLAGS) -c $< -o $@
 build/ipc/server.o:               sDesktop/ipc/server.c           ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
+build/shm/sulfur/shm.o:           sDesktop/shm/sulfur/shm.c       ; $(CC) $(CFLAGS) -c $< -o $@
 
 $(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
 	$(MAKE) -C $(PUI_PARSER)
@@ -144,6 +147,7 @@ clean:
 		build/wm/*.o \
 		build/shortcuts/*.o \
 		build/ipc/*.o \
+		build/shm/sulfur/*.o \
 		build/sDesktop.elf \
 		build/sDesktop.cpio
 	rm -f \
