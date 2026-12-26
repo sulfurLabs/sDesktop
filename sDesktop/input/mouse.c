@@ -390,3 +390,10 @@ void CloseMouse(void)
         haveAbsY = 0;
     #endif
 }
+
+#if defined(__linux__) && !defined(__sulfur__)
+    int LinuxMouseFd(void)
+    {
+        return mousefd;
+    }
+#endif

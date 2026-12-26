@@ -162,3 +162,10 @@ void CloseKeyboard(void)
         evLen = 0;
     #endif
 }
+
+#if defined(__linux__) && !defined(__sulfur__)
+    int LinuxKeyboardFd(void)
+    {
+        return kbdfd;
+    }
+#endif

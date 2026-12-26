@@ -62,3 +62,8 @@ int NotifyWake(void)
 
     return 1;
 }
+
+int LinuxNotifyFd(void)
+{
+    return NotifyFd;
+}
