@@ -58,7 +58,8 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/ipc/linux/fileshare_wait.o \
         $(BUILD)/ipc/server.o        \
         $(BUILD)/notify/linux/notify.o \
-        $(BUILD)/wait/linux/wait.o
+        $(BUILD)/wait/linux/wait.o   \
+        $(BUILD)/shm/linux/shm.o
 
 IPCTEST := tools/ipc/build-linux/ipctest
 

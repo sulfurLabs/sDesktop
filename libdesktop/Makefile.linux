@@ -19,9 +19,10 @@ CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ \
 BUILD := build-linux
 LIB   := $(BUILD)/libdesktop.a
 
-OBJS := $(BUILD)/libdesktop.o \
-        $(BUILD)/ipc.o        \
-        $(BUILD)/layer.o      \
+OBJS := $(BUILD)/libdesktop.o   \
+        $(BUILD)/linux/winshm.o \
+        $(BUILD)/ipc.o          \
+        $(BUILD)/layer.o        \
         $(BUILD)/fileshare.o
 
 all: $(LIB)
@@ -32,6 +33,10 @@ $(LIB): $(OBJS)
 	@echo "libdesktop built for linux: $@"
 
 $(BUILD)/libdesktop.o: src/libdesktop.c include/libs5/s5_0.1.h include/libs5/win.h $(DESKTOP)/sDesktop/ipc/ipc.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/linux/winshm.o: src/linux/winshm.c include/libs5/winshm.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
