@@ -32,6 +32,7 @@ typedef struct
     int outer_height;
 
     int visible;
+    int pending_close;
 
     char title[WINDOW_TITLE_MAX];
     char owner[WINDOW_OWNER_MAX];

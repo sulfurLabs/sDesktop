@@ -15,6 +15,7 @@
 
 #include "window.h"
 #include "../wm/wm.h"
+#include "../ids.h"
 #include "../log.h"
 
 #define WINDOW_CONTEXT "Window"
@@ -123,6 +124,37 @@ static void WindowRestoreProperty(
     }
 }
 
+static void WindowOnClick(const char *id, void *user)
+{
+    window_t *win = (window_t *)user;
+
+    if (!win) return;
+    if (DesktopIdMatch(id, WINCLOSE))
+    {
+        win->pending_close = 1;
+    }
+}
+
+static int WindowSetInput(window_t *win)
+{
+    pui_Event event = { 0 };
+    pui_Input input =
+    {
+        .OnClick = WindowOnClick,
+        .OnHover = NULL,
+        .user = win
+    };
+
+    if (!win) return 0;
+
+    event.type = PUI_EVENT_SET_INPUT;
+    event.context = WINDOW_CONTEXT;
+    event.owner = win;
+    event.request.set_input.input = &input;
+
+    return pyrit.Event(&event);
+}
+
 static int WindowInitProperties(window_t *win)
 {
     char width[24];
@@ -136,6 +168,7 @@ static int WindowInitProperties(window_t *win)
     if (!WindowSetProperty(win, "title", win->title)) return 0;
     if (!WindowSetProperty(win, "width", width)) return 0;
     if (!WindowSetProperty(win, "height", height)) return 0;
+    if (!WindowSetInput(win)) return 0;
 
     return 1;
 }

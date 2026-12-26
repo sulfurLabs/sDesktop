@@ -28,6 +28,7 @@ LIBC_DIR := third_party/libc
 OBJS := build/main.o \
         build/log.o \
         build/pui.o \
+        build/ids.o \
         build/display/comp.o \
         build/display/layers.o \
         build/display/fb_sulfur.o \
@@ -107,6 +108,7 @@ build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI
 build/main.o:                     sDesktop/main.c                 ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/pui.o:                      sDesktop/pui.c                  ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/log.o:                      sDesktop/log.c                  ; $(CC) $(CFLAGS) -c $< -o $@
+build/ids.o:                      sDesktop/ids.c                  ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/display/comp.o:             sDesktop/display/comp.c         ; $(CC) $(CFLAGS) -c $< -o $@
 build/display/layers.o:           sDesktop/display/layers.c       ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
 build/display/fb_sulfur.o:        sDesktop/display/fb_sulfur.c    ; $(CC) $(CFLAGS) -c $< -o $@

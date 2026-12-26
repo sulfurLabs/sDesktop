@@ -812,6 +812,7 @@ static void WMPuiRelease(wm_t *wm, int mx, int my)
 {
     window_t *win;
     pui_InputEvent ev;
+    int pending_close = 0;
 
     if (!wm) return;
 
@@ -827,9 +828,15 @@ static void WMPuiRelease(wm_t *wm, int mx, int my)
         ev.button = PUI_INPUT_BUTTON_LEFT;
         ev.pressed = 0;
         WindowHandleInput(win, &ev);
+        pending_close = win->pending_close;
     }
 
     wm->pressed_win = NULL;
+
+    if (pending_close)
+    {
+        WMDestroyWindow(wm, win);
+    }
 }
 
 static void WMPuiCancel(window_t *win)

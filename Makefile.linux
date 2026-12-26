@@ -39,6 +39,7 @@ LIBDESKTOP_LIB := $(LIBDESKTOP_DIR)/build-linux/libdesktop.a
 OBJS := $(BUILD)/main.o              \
         $(BUILD)/log.o               \
         $(BUILD)/pui.o               \
+        $(BUILD)/ids.o               \
         $(BUILD)/display/comp.o      \
         $(BUILD)/display/layers.o    \
         $(BUILD)/display/fb_linux.o  \
