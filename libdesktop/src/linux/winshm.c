@@ -181,3 +181,15 @@ int s5ShmDetach(s5_shm_t *shm)
 
     return 1;
 }
+
+int s5ShmDestroy(s5_shm_t *shm)
+{
+    char name[SHM_NAME_MAX];
+
+    if (!shm) return 0;
+    if (!ShmName(name, sizeof(name), shm->id)) return 0;
+
+    if (shm_unlink(name) < 0 && errno != ENOENT) return 0;
+
+    return s5ShmDetach(shm);
+}

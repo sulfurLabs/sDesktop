@@ -134,3 +134,9 @@ int s5ShmDetach(s5_shm_t *shm)
 
     return 1;
 }
+
+int s5ShmDestroy(s5_shm_t *shm)
+{
+
+    return s5ShmDetach(shm);
+}

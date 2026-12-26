@@ -22,3 +22,4 @@ typedef struct s5_shm
 int s5ShmCreate(size_t size, s5_shm_t *shm);
 int s5ShmAttach(uint64_t id, size_t size, s5_shm_t *shm);
 int s5ShmDetach(s5_shm_t *shm);
+int s5ShmDestroy(s5_shm_t *shm);
