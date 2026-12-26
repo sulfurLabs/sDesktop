@@ -87,9 +87,9 @@ void DesktopIpcUnInit(void)
     IpcUnInit();
 }
 
-void DesktopIpcProcess(wm_t *wm)
+static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
 {
-    ipc_msg_t msg;
+    //ipc_msg_t msg;
     ipc_abi_req_t abi_req;
     ipc_abi_reply_t abi_reply;
     ipc_create_window_t win_req;
@@ -99,7 +99,7 @@ void DesktopIpcProcess(wm_t *wm)
     window_t *created = NULL;
     window_t *target = NULL;
 
-    if (IpcRecv(&msg) <= 0) return;
+    //if (IpcRecv(&msg) <= 0) return;
 
     if (msg.type == IPC_MSG_PING)
     {
@@ -207,5 +207,20 @@ void DesktopIpcProcess(wm_t *wm)
             &destroy_reply,
             sizeof(destroy_reply)
         );
+    }
+}
+
+void DesktopIpcProcess(wm_t *wm)
+{
+    ipc_msg_t msg;
+
+    for (;;)
+    {
+        int got = IpcRecv(&msg);
+
+        if (got == 0) return; //no message available
+        if (got < 0) return; //receive failed
+
+        DesktopIpcHandleMessage(wm, msg);
     }
 }
