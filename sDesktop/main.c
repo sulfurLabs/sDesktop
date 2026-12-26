@@ -25,6 +25,7 @@
 #include "window/window.h"
 #include "shortcuts/shortcuts.h"
 #include "ipc/server.h"
+#include "wait/layer.h"
 
 #ifdef __sulfur
     #include <sys/fb.h>
@@ -191,6 +192,11 @@ int main(void)
     if (!DesktopIpcInit())
     {
         Log("error: couldnt start IPC \n   continues without it, desktop has no use tho");
+    }
+
+    if (!WaitInit())
+    {
+        Log("error: couldnt initialize waiting");
     }
 
     DesktopLoop: {
@@ -361,10 +367,15 @@ int main(void)
             }
 
             //idle
-            usleep(16000);
+            if (WaitEvents(16) == WAIT_ERROR)
+            {
+                //if waiting fails
+                usleep(16000);
+            }
         }
     }
 
+    WaitUnInit();
     DesktopIpcUnInit();
     WMUnInit(&wm);
 
