@@ -222,7 +222,7 @@ static int DesktopCreateWindow(
     memcpy(&reply, msg.payload, sizeof(reply));
 
     if (!reply.ok) return -1;
-    if (reply.id < 0) return -1;
+    if (reply.id <= 0) return -1;
 
     if (!DesktopWindowAdd(reply.id))
     {

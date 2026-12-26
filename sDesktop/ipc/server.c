@@ -179,6 +179,7 @@ void DesktopIpcProcess(wm_t *wm)
 
                 if (
                     target &&
+                    target->owner[0] &&
                     strcmp(target->owner, msg.from) == 0
                 ){
                     destroy_reply.ok = WMDestroyWindow(wm, target);
