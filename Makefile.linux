@@ -55,7 +55,8 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/ipc/ipc.o           \
         $(BUILD)/ipc/layer.o         \
         $(BUILD)/ipc/fileshare.o     \
-        $(BUILD)/ipc/server.o
+        $(BUILD)/ipc/server.o        \
+        $(BUILD)/notify/linux/notify.o
 
 IPCTEST := tools/ipc/build-linux/ipctest
 
