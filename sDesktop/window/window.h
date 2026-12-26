@@ -13,6 +13,7 @@
 #include <pui.h>
 
 #include "../display/comp.h"
+#include "../shm/layer.h"
 
 #define WINDOW_MAX 32 //i dont think if a maximum is good lol
 //TODO:
@@ -42,6 +43,7 @@ typedef struct
 
     uint32_t *buffer; //the apps backbuffer, like wayland wl_shm
     int stride;
+    shm_handle_t shm; //client shm buffer
 
     //client area inside the decoration
     // (from Window.content.area)

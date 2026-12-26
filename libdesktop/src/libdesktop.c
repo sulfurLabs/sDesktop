@@ -13,6 +13,7 @@
 
 #include <libs5/s5_0.1.h>
 #include <libs5/win.h>
+#include <libs5/winshm.h>
 
 #include "ipc/ipc.h"
 
@@ -23,6 +24,7 @@ typedef struct
 {
     int used;
     int id;
+    s5_shm_t shm;
 } DesktopClientWindow;
 
 static int DesktopConnected;
@@ -45,14 +47,17 @@ static DesktopClientWindow *DesktopWindowFind(int id)
     return NULL;
 }
 
-static int DesktopWindowAdd(int id)
+static int DesktopWindowAdd(int id, const s5_shm_t *shm)
 {
+    if (!shm) return 0;
+
     for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
     {
         if (DesktopWindows[i].used) continue;
 
         DesktopWindows[i].used = 1;
         DesktopWindows[i].id = id;
+        DesktopWindows[i].shm = *shm;
 
         return 1;
     }
@@ -190,6 +195,8 @@ static int DesktopCreateWindow(
     ipc_create_window_t req;
     ipc_create_window_reply_t reply;
     ipc_msg_t msg;
+    s5_shm_t shm;
+    size_t shm_size;
 
     //looks for title, sizes and if its a window/popup or whatever else
     if (!title) return -1;
@@ -200,6 +207,10 @@ static int DesktopCreateWindow(
     if (y < -IPC_COORD_MAX || y > IPC_COORD_MAX) return -1;
     if (style != WIN) return -1;
 
+    shm_size = (size_t)width * (size_t)height * sizeof(uint32_t);
+
+    if (!s5ShmCreate(shm_size, &shm)) return -1;
+
     memset(&req, 0, sizeof(req));
     snprintf(req.title, sizeof(req.title), "%s", title);
     req.x = x;
@@ -207,6 +218,7 @@ static int DesktopCreateWindow(
     req.width = width;
     req.height = height;
     req.style = style;
+    req.shm_id = shm.id;
 
     //ipc request for window creation
     if (!DesktopRequest(
@@ -215,18 +227,34 @@ static int DesktopCreateWindow(
         sizeof(req),
         IPC_MSG_CREATE_WINDOW_REPLY,
         &msg
-    )) return -1;
+    )) {
+        s5ShmDestroy(&shm);
+        return -1;
+    }
 
-    if (msg.size != sizeof(reply)) return -1;
+    if (msg.size != sizeof(reply))
+    {
+        s5ShmDestroy(&shm);
+        return -1;
+    }
 
     memcpy(&reply, msg.payload, sizeof(reply));
 
-    if (!reply.ok) return -1;
-    if (reply.id <= 0) return -1;
+    if (!reply.ok)
+    {
+        s5ShmDestroy(&shm);
+        return -1;
+    }
+    if (reply.id <= 0)
+    {
+        s5ShmDestroy(&shm);
+        return -1;
+    }
 
-    if (!DesktopWindowAdd(reply.id))
+    if (!DesktopWindowAdd(reply.id, &shm))
     {
         DesktopDestroyRequest(reply.id);
+        s5ShmDestroy(&shm);
         return -1;
     }
 
@@ -235,10 +263,15 @@ static int DesktopCreateWindow(
 
 static int DesktopDestroyWindow(int window)
 {
+    DesktopClientWindow *win;
+
     if (window <= 0) return 0;
-    if (!DesktopWindowFind(window)) return 0;
+    win = DesktopWindowFind(window);
+    if (!win) return 0;
 
     if (!DesktopDestroyRequest(window)) return 0;
+
+    s5ShmDestroy(&win->shm);
 
     DesktopWindowRemove(window);
 

@@ -10,6 +10,8 @@
 #ifndef IPC_H
 #define IPC_H 1
 
+#include <stdint.h>
+
 #define IPC_DESKTOP_NAME "sdesktop"
 
 #define IPC_MAX_PAYLOAD 256
@@ -64,6 +66,7 @@ typedef struct
     int width;
     int height;
     int style;
+    uint64_t shm_id;
 } ipc_create_window_t;
 typedef struct
 {

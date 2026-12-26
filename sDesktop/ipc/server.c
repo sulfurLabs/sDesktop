@@ -7,6 +7,7 @@
 // FILE: server.c
 //
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -16,6 +17,7 @@
 #include "server.h"
 #include "ipc.h"
 #include "../window/window.h"
+#include "../shm/layer.h"
 
 #if defined(__linux__) && !defined(__sulfur__)
     #include "linux/fileshare_wait.h"
@@ -40,6 +42,7 @@ static int DesktopWindowValid(const ipc_create_window_t *req)
     if (req->width <= 0 || req->width > IPC_WINDOW_MAX) return 0;
     if (req->height <= 0 || req->height > IPC_WINDOW_MAX) return 0;
     if (req->style != WIN) return 0;
+    if (req->shm_id == 0) return 0;
 
     return 1;
 }
@@ -98,6 +101,7 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
     ipc_destroy_window_reply_t destroy_reply;
     window_t *created = NULL;
     window_t *target = NULL;
+    size_t shm_size;
 
     //if (IpcRecv(&msg) <= 0) return;
 
@@ -139,6 +143,8 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
 
             if (DesktopWindowValid(&win_req))
             {
+                shm_size = (size_t)win_req.width * (size_t)win_req.height * sizeof(uint32_t);
+
                 created = WMCreateWindow(
                     wm,
                     win_req.x,
@@ -151,7 +157,12 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                 {
                     snprintf(created->owner, sizeof(created->owner), "%s", msg.from);
 
-                    if (WindowSetTitle(created, win_req.title))
+                    if (!ShmMap((shm_id_t)win_req.shm_id, shm_size, &created->shm))
+                    {
+                        WMDestroyWindow(wm, created);
+                        created = NULL;
+                    }
+                    else if (WindowSetTitle(created, win_req.title))
                     {
                         win_reply.ok = 1;
                         win_reply.id = created->id;

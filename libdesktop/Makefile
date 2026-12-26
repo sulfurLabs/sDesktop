@@ -36,7 +36,7 @@ $(LIB): $(OBJS)
 	$(AR) rcs $@ $(OBJS)
 	@echo "libdesktop built for sulfurOS: $@"
 
-$(BUILD)/libdesktop.o: src/libdesktop.c include/libs5/s5_0.1.h include/libs5/win.h $(DESKTOP)/sDesktop/ipc/ipc.h
+$(BUILD)/libdesktop.o: src/libdesktop.c include/libs5/s5_0.1.h include/libs5/win.h include/libs5/winshm.h $(DESKTOP)/sDesktop/ipc/ipc.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

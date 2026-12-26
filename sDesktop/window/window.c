@@ -634,6 +634,8 @@ void WindowDestroy(window_t *win)
 
     WindowReleaseContext(win);
 
+    ShmUnmap(&win->shm);
+
     if (win->deco)
     {
         free(win->deco);
