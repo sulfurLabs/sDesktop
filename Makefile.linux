@@ -55,6 +55,7 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/ipc/ipc.o           \
         $(BUILD)/ipc/layer.o         \
         $(BUILD)/ipc/fileshare.o     \
+        $(BUILD)/ipc/linux/fileshare_wait.o \
         $(BUILD)/ipc/server.o        \
         $(BUILD)/notify/linux/notify.o \
         $(BUILD)/wait/linux/wait.o

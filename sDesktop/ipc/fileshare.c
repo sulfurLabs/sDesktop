@@ -16,6 +16,10 @@
 
 #include "ipc.h"
 
+#if defined(__linux__) && !defined(__sulfur__)
+    #include "linux/fileshare_wait.h"
+#endif
+
 static char FileSharePath[IPC_PATH_MAX];
 static char FileShareName[IPC_NAME_MAX];
 static unsigned int FileShareSeq; //keeps every msg file name unique
@@ -82,6 +86,13 @@ int FileShareInit(const char *path, const char *name)
 
     return 1;
 }
+
+#if defined(__linux__) && !defined(__sulfur__)
+    const char *LinuxFileSharePath(void)
+    {
+        return FileSharePath;
+    }
+#endif
 
 int FileShareUnInit(void)
 {

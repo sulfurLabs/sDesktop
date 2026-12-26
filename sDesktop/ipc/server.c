@@ -17,6 +17,10 @@
 #include "ipc.h"
 #include "../window/window.h"
 
+#if defined(__linux__) && !defined(__sulfur__)
+    #include "linux/fileshare_wait.h"
+#endif
+
 static int DesktopTitleOk(const char *title)
 {
     for (int i = 0; i < IPC_TITLE_MAX; i++)
@@ -64,12 +68,22 @@ static int DesktopIpcReply(
 
 int DesktopIpcInit(void)
 {
-    return IpcInit(NULL, IPC_DESKTOP_NAME);
+    if (!IpcInit(NULL, IPC_DESKTOP_NAME)) return 0;
+
+    #if defined(__linux__) && !defined(__sulfur__)
+        LinuxFileShareWaitInit(LinuxFileSharePath());
+    #endif
+
+    return 1;
 }
 
 //literally just alias
 void DesktopIpcUnInit(void)
 {
+    #if defined(__linux__) && !defined(__sulfur__)
+        LinuxFileShareWaitUnInit();
+    #endif
+
     IpcUnInit();
 }
 

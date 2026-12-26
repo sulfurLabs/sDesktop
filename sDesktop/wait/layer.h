@@ -16,6 +16,7 @@
 #define WAIT_MOUSE     (1 << 0)
 #define WAIT_KEYBOARD  (1 << 1)
 #define WAIT_NOTIFY    (1 << 2)
+#define WAIT_IPC       (1 << 3)
 #define WAIT_ERROR         (-1)
 
 int WaitInit(void);
