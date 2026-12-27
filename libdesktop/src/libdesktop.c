@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdint.h>
 
 #include <libs5/s5_0.1.h>
 #include <libs5/win.h>
@@ -28,8 +29,12 @@ typedef struct
     s5_shm_t shm;
     int width;
     int height;
+    size_t buffer_size;
+    uint32_t *buffers[IPC_WINDOW_BUFFER_COUNT];
     int server_destroyed;
     int rollback;
+    int close_pending;
+    int close_seen;
     s5_rect_t damage[DESKTOP_CLIENT_DAMAGE_MAX];
     uint32_t damage_count;
 } DesktopClientWindow;
@@ -79,20 +84,36 @@ static int DesktopWindowAdd(
     int id,
     const s5_shm_t *shm,
     int width,
-    int height
+    int height,
+    size_t buffer_size
 ){
     if (!win) return 0;
     if (!win->used) return 0;
     if (!shm) return 0;
+    if (!shm->address) return 0;
     if (id <= 0) return 0;
     if (width <= 0 || height <= 0) return 0;
+    if (buffer_size == 0) return 0;
+    if (buffer_size > ((size_t)-1) / (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (shm->size != buffer_size * (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
 
     win->id = id;
     win->shm = *shm;
     win->width = width;
     win->height = height;
+    win->buffer_size = buffer_size;
+
+    for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
+    {
+        win->buffers[i] = (uint32_t *)(
+            (uint8_t *)win->shm.address + buffer_size * (size_t)i
+        );
+    }
+
     win->server_destroyed = 0;
     win->rollback = 0;
+    win->close_pending = 0;
+    win->close_seen = 0;
     win->damage_count = 0;
 
     return 1;
@@ -115,6 +136,61 @@ static int DesktopConnect(void)
 
     DesktopConnected = 1;
     return 1;
+}
+
+static int DesktopWindowEventClose(int window)
+{
+    DesktopClientWindow *win;
+
+    win = DesktopWindowFind(window);
+    if (!win) return 0;
+    if (win->server_destroyed || win->rollback) return 0;
+    if (win->close_seen) return 0;
+
+    //one close event per window possible
+    win->close_seen = 1;
+    win->close_pending = 1;
+
+    return 1;
+}
+
+static int DesktopHandleAsyncMessage(const ipc_msg_t *msg)
+{
+    ipc_window_close_t close_event;
+
+    if (!msg) return 0;
+    if (msg->type != IM_WINDOWCLOSE) return 0;
+    if (strcmp(msg->from, IPC_DESKTOP_NAME) != 0) return 0;
+    if (msg->size != (int)sizeof(close_event)) return 0;
+
+    memcpy(&close_event, msg->payload, sizeof(close_event));
+    if (close_event.id <= 0) return 0;
+
+    return DesktopWindowEventClose(close_event.id);
+}
+
+static int DesktopPopEvent(s5_event_t *event)
+{
+    if (!event) return 0;
+
+    for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
+    {
+        DesktopClientWindow *win = &DesktopWindows[i];
+
+        if (!win->used) continue;
+        if (!win->close_pending) continue;
+
+        win->close_pending = 0;
+
+        if (win->server_destroyed || win->rollback) continue;
+
+        event->type = S5ER_WINDOWCLOSE;
+        event->window = win->id;
+
+        return 1;
+    }
+
+    return 0;
 }
 
 static int DesktopRequest(
@@ -148,12 +224,16 @@ static int DesktopRequest(
 
         if (got < 0) return 0;
 
-        if (
-            got > 0 &&
-            reply->type == reply_type &&
-            reply->id == msg.id &&
-            strcmp(reply->from, IPC_DESKTOP_NAME) == 0
-        ) return 1;
+        if (got > 0)
+        {
+            if (
+                reply->type == reply_type &&
+                reply->id == msg.id &&
+                strcmp(reply->from, IPC_DESKTOP_NAME) == 0
+            ) return 1;
+
+            DesktopHandleAsyncMessage(reply);
+        }
 
         usleep(10000); //wait
     }
@@ -236,6 +316,36 @@ static void DesktopShmRollback(
     DesktopWindowRemove(win);
 }
 
+static int DesktopWindowPoolSize(
+    int width,
+    int height,
+    size_t *buffer_size,
+    size_t *pool_size
+){
+    size_t pixels;
+    size_t one;
+    size_t total;
+
+    if (!buffer_size || !pool_size) return 0;
+    if (width <= 0 || height <= 0) return 0;
+
+    if ((size_t)width > ((size_t)-1) / (size_t)height) return 0;
+    pixels = (size_t)width * (size_t)height;
+
+    if (pixels > ((size_t)-1) / sizeof(uint32_t)) return 0;
+    one = pixels * sizeof(uint32_t);
+
+    if (one > ((size_t)-1) / (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    total = one * (size_t)IPC_WINDOW_BUFFER_COUNT;
+
+    if (total == 0) return 0;
+
+    *buffer_size = one;
+    *pool_size = total;
+
+    return 1;
+}
+
 int sdCheckABI(void)
 {
     ipc_abi_req_t req;
@@ -276,6 +386,7 @@ static int DesktopCreateWindow(
     ipc_create_window_reply_t reply;
     ipc_msg_t msg;
     s5_shm_t shm;
+    size_t buffer_size;
     size_t shm_size;
     DesktopClientWindow *win;
 
@@ -293,7 +404,11 @@ static int DesktopCreateWindow(
     win = DesktopWindowReserve();
     if (!win) return -1;
 
-    shm_size = (size_t)width * (size_t)height * sizeof(uint32_t);
+    if (!DesktopWindowPoolSize(width, height, &buffer_size, &shm_size))
+    {
+        DesktopWindowRemove(win);
+        return -1;
+    }
 
     if (!s5ShmCreate(shm_size, &shm))
     {
@@ -341,12 +456,13 @@ static int DesktopCreateWindow(
         return -1;
     }
 
-    if (!DesktopWindowAdd(win, reply.id, &shm, width, height))
+    if (!DesktopWindowAdd(win, reply.id, &shm, width, height, buffer_size))
     {
         win->id = reply.id;
         win->shm = shm;
         win->width = width;
         win->height = height;
+        win->buffer_size = buffer_size;
         win->server_destroyed = 0;
         win->rollback = 1;
 
@@ -564,11 +680,37 @@ static int DesktopCommitWindow(int window)
     return 1;
 }
 
+static int DesktopPollEvent(s5_event_t *event)
+{
+    ipc_msg_t msg;
+    int got;
+
+    if (!event) return -1;
+
+    memset(event, 0, sizeof(*event));
+
+    if (DesktopPopEvent(event)) return 1;
+
+    for (;;)
+    {
+        memset(&msg, 0, sizeof(msg));
+        got = IpcRecv(&msg);
+
+        if (got < 0) return -1;
+        if (got == 0) return 0;
+
+        DesktopHandleAsyncMessage(&msg);
+
+        if (DesktopPopEvent(event)) return 1;
+    }
+}
+
 //all libdesktop/libs5 implementations here
 desktop_api_t desktop =
 {
     DesktopCreateWindow,
     DesktopDestroyWindow,
     DesktopDamageWindow,
-    DesktopCommitWindow
+    DesktopCommitWindow,
+    DesktopPollEvent
 };

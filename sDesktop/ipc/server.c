@@ -47,6 +47,64 @@ static int DesktopWindowValid(const ipc_create_window_t *req)
     return 1;
 }
 
+static int DesktopWindowPoolSize(
+    int width,
+    int height,
+    size_t *buffer_size,
+    size_t *pool_size
+){
+    size_t pixels;
+    size_t one;
+    size_t total;
+
+    if (!buffer_size || !pool_size) return 0;
+    if (width <= 0 || height <= 0) return 0;
+
+    if ((size_t)width > ((size_t)-1) / (size_t)height) return 0;
+    pixels = (size_t)width * (size_t)height;
+
+    if (pixels > ((size_t)-1) / sizeof(uint32_t)) return 0;
+    one = pixels * sizeof(uint32_t);
+
+    if (one > ((size_t)-1) / (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    total = one * (size_t)IPC_WINDOW_BUFFER_COUNT;
+
+    if (total == 0) return 0;
+
+    *buffer_size = one;
+    *pool_size = total;
+
+    return 1;
+}
+
+static int DesktopWindowSetupPool(
+    window_t *win,
+    size_t buffer_size
+){
+    uint8_t *base;
+
+    if (!win) return 0;
+    if (!win->shm.mapping) return 0;
+    if (buffer_size == 0) return 0;
+    if (buffer_size > ((size_t)-1) / (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (win->shm.size != buffer_size * (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+
+    base = (uint8_t *)win->shm.mapping;
+
+    for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
+    {
+        win->buffers[i].pixels = (uint32_t *)(
+            base + buffer_size * (size_t)i
+        );
+        win->buffers[i].width = win->client_width;
+        win->buffers[i].height = win->client_height;
+        win->buffers[i].stride = win->stride;
+        win->buffers[i].size = buffer_size;
+    }
+
+    return 1;
+}
+
 static int DesktopDamageRectValid(
     int width,
     int height,
@@ -126,6 +184,7 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
     ipc_damage_rect_t damage_rect;
     window_t *created = NULL;
     window_t *target = NULL;
+    size_t buffer_size;
     size_t shm_size;
     size_t damage_msg_size;
     int valid;
@@ -169,9 +228,17 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
         {
             memcpy(&win_req, msg.payload, sizeof(win_req));
 
-            if (DesktopWindowValid(&win_req))
+            if (
+                DesktopWindowValid(&win_req) &&
+                DesktopWindowPoolSize(
+                    win_req.width,
+                    win_req.height,
+                    &buffer_size,
+                    &shm_size
+                )
+            )
             {
-                shm_size = (size_t)win_req.width * (size_t)win_req.height * sizeof(uint32_t);
+                //shm_size = (size_t)win_req.width * (size_t)win_req.height * sizeof(uint32_t);
 
                 created = WMCreateWindow(
                     wm,
@@ -186,6 +253,11 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                     snprintf(created->owner, sizeof(created->owner), "%s", msg.from);
 
                     if (!ShmMap((shm_id_t)win_req.shm_id, shm_size, &created->shm))
+                    {
+                        WMDestroyWindow(wm, created);
+                        created = NULL;
+                    }
+                    else if (!DesktopWindowSetupPool(created, buffer_size))
                     {
                         WMDestroyWindow(wm, created);
                         created = NULL;

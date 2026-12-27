@@ -8,11 +8,13 @@
 //
 
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <pui.h>
 
 #include "wm.h"
+#include "../ipc/ipc.h"
 #include "../log.h"
 
 static int next_id = 1;
@@ -808,6 +810,27 @@ static int WMPuiPress(wm_t *wm, window_t *win, int mx, int my)
     return 1;
 }
 
+static int WMSendWindowClose(window_t *win)
+{
+    ipc_msg_t msg;
+    ipc_window_close_t close_event;
+
+    if (!win) return 0;
+    if (!win->owner[0]) return 0;
+
+    memset(&close_event, 0, sizeof(close_event));
+    close_event.id = win->id;
+
+    memset(&msg, 0, sizeof(msg));
+    msg.type = IM_WINDOWCLOSE;
+    msg.size = sizeof(close_event);
+    msg.id = 0;
+    snprintf(msg.to, sizeof(msg.to), "%s", win->owner);
+    memcpy(msg.payload, &close_event, sizeof(close_event));
+
+    return IpcSend(&msg);
+}
+
 static void WMPuiRelease(wm_t *wm, int mx, int my)
 {
     window_t *win;
@@ -829,13 +852,17 @@ static void WMPuiRelease(wm_t *wm, int mx, int my)
         ev.pressed = 0;
         WindowHandleInput(win, &ev);
         pending_close = win->pending_close;
+        win->pending_close = 0;
     }
 
     wm->pressed_win = NULL;
 
-    if (pending_close)
+    if (pending_close && !win->close_notified)
     {
-        WMDestroyWindow(wm, win);
+        if (WMSendWindowClose(win))
+        {
+            win->close_notified = 1;
+        }
     }
 }
 

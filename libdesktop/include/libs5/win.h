@@ -22,6 +22,17 @@ typedef struct
     int height;
 } s5_rect_t;
 
+typedef enum
+{
+    S5ER_WINDOWCLOSE
+} s5_event_type_t;
+
+typedef struct
+{
+    s5_event_type_t type;
+    int window;
+} s5_event_t;
+
 typedef struct
 {
     int (*CreateWindow)(
@@ -42,6 +53,9 @@ typedef struct
     );
     int (*CommitWindow)(
         int window
+    );
+    int (*PollEvent)(
+        s5_event_t *event
     );
 
 } desktop_api_t;

@@ -13,6 +13,7 @@
 #include <pui.h>
 
 #include "../display/comp.h"
+#include "../ipc/ipc.h"
 #include "../shm/layer.h"
 
 #define WINDOW_MAX 32 //i dont think if a maximum is good lol
@@ -25,6 +26,15 @@ struct wm;
 
 typedef struct
 {
+    uint32_t *pixels;
+    int width;
+    int height;
+    int stride;
+    size_t size;
+} window_buffer_t;
+
+typedef struct
+{
     int id;
     int x; //(outer win pos)
     int y;
@@ -34,6 +44,7 @@ typedef struct
 
     int visible;
     int pending_close;
+    int close_notified;
 
     char title[WINDOW_TITLE_MAX];
     char owner[WINDOW_OWNER_MAX];
@@ -44,6 +55,7 @@ typedef struct
     uint32_t *buffer; //the apps backbuffer, like wayland wl_shm
     int stride;
     shm_handle_t shm; //client shm buffer
+    window_buffer_t buffers[IPC_WINDOW_BUFFER_COUNT]; //client shm pool slots
 
     //client area inside the decoration
     // (from Window.content.area)
