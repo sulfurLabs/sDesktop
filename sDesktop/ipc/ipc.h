@@ -18,9 +18,10 @@
 #define IPC_NAME_MAX     32
 #define IPC_PATH_MAX    256
 
-#define IPC_TITLE_MAX     64
-#define IPC_COORD_MAX  32768
-#define IPC_WINDOW_MAX  8192
+#define IPC_TITLE_MAX        64
+#define IPC_COORD_MAX     32768
+#define IPC_WINDOW_MAX     8192
+#define IPC_DAMAGE_MAX_RECTS 15
 
 typedef enum
 {
@@ -34,7 +35,10 @@ typedef enum
     IPC_MSG_CREATE_WINDOW_REPLY = 6,
 
     IPC_MSG_DESTROY_WINDOW = 7,
-    IPC_MSG_DESTROY_WINDOW_REPLY = 8
+    IPC_MSG_DESTROY_WINDOW_REPLY = 8,
+
+    IPC_MSG_COMMIT_WINDOW = 9,
+    IPC_MSG_COMMIT_WINDOW_REPLY = 10
 } ipc_msg_type_t;
 typedef struct
 {
@@ -82,6 +86,24 @@ typedef struct
 {
     int ok;
 } ipc_destroy_window_reply_t;
+
+typedef struct
+{
+    int x;
+    int y;
+    int width;
+    int height;
+} ipc_damage_rect_t;
+
+typedef struct
+{
+    int id;
+    uint32_t count;
+} ipc_commit_window_t;
+typedef struct
+{
+    int ok;
+} ipc_commit_window_reply_t;
 
 enum
 {

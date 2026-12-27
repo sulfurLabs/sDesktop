@@ -47,6 +47,28 @@ static int DesktopWindowValid(const ipc_create_window_t *req)
     return 1;
 }
 
+static int DesktopDamageRectValid(
+    int width,
+    int height,
+    const ipc_damage_rect_t *rect
+){
+    int64_t x2;
+    int64_t y2;
+
+    if (width <= 0 || height <= 0) return 0;
+    if (!rect) return 0;
+    if (rect->x < 0 || rect->y < 0) return 0;
+    if (rect->width <= 0 || rect->height <= 0) return 0;
+
+    x2 = (int64_t)rect->x + (int64_t)rect->width;
+    y2 = (int64_t)rect->y + (int64_t)rect->height;
+
+    if (x2 > (int64_t)width) return 0;
+    if (y2 > (int64_t)height) return 0;
+
+    return 1;
+}
+
 static int DesktopIpcReply(
     const ipc_msg_t *req,
     int type,
@@ -99,9 +121,15 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
     ipc_create_window_reply_t win_reply;
     ipc_destroy_window_t destroy_req;
     ipc_destroy_window_reply_t destroy_reply;
+    ipc_commit_window_t commit_req;
+    ipc_commit_window_reply_t commit_reply;
+    ipc_damage_rect_t damage_rect;
     window_t *created = NULL;
     window_t *target = NULL;
     size_t shm_size;
+    size_t damage_msg_size;
+    int valid;
+    uint32_t i;
 
     //if (IpcRecv(&msg) <= 0) return;
 
@@ -186,6 +214,84 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
             //client never got the id so the window is useless
             if (created) WMDestroyWindow(wm, created);
         }
+
+        return;
+    }
+
+    if (msg.type == IPC_MSG_COMMIT_WINDOW)
+    {
+        memset(&commit_reply, 0, sizeof(commit_reply));
+
+        if (msg.size >= (int)sizeof(commit_req) && wm)
+        {
+            memcpy(&commit_req, msg.payload, sizeof(commit_req));
+
+            if (commit_req.count <= IPC_DAMAGE_MAX_RECTS)
+            {
+                damage_msg_size = sizeof(commit_req) + (size_t)commit_req.count * sizeof(ipc_damage_rect_t);
+
+                if ((size_t)msg.size == damage_msg_size && commit_req.id > 0)
+                {
+                    target = WMWindowById(wm, commit_req.id);
+
+                    if (
+                        target &&
+                        target->comp &&
+                        target->owner[0] &&
+                        strcmp(target->owner, msg.from) == 0
+                    ){
+                        valid = 1;
+
+                        for (i = 0; i < commit_req.count; i++)
+                        {
+                            memcpy(
+                                &damage_rect,
+                                msg.payload + sizeof(commit_req) + (size_t)i * sizeof(damage_rect),
+                                sizeof(damage_rect)
+                            );
+
+                            if (!DesktopDamageRectValid(
+                                target->client_width,
+                                target->client_height,
+                                &damage_rect
+                            )){
+                                valid = 0;
+                                break;
+                            }
+                        }
+
+                        if (valid)
+                        {
+                            for (i = 0; i < commit_req.count; i++)
+                            {
+                                memcpy(
+                                    &damage_rect,
+                                    msg.payload + sizeof(commit_req) + (size_t)i * sizeof(damage_rect),
+                                    sizeof(damage_rect)
+                                );
+
+                                CompDamage(
+                                    target->comp,
+                                    target->x + target->client_x + damage_rect.x,
+                                    target->y + target->client_y + damage_rect.y,
+                                    damage_rect.width,
+                                    damage_rect.height
+                                );
+                            }
+
+                            commit_reply.ok = 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        DesktopIpcReply(
+            &msg,
+            IPC_MSG_COMMIT_WINDOW_REPLY,
+            &commit_reply,
+            sizeof(commit_reply)
+        );
 
         return;
     }

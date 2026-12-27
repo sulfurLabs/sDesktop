@@ -19,12 +19,17 @@
 
 #define DESKTOP_IPC_TRIES 512
 #define DESKTOP_CLIENT_WINDOW_MAX 64
+#define DESKTOP_CLIENT_DAMAGE_MAX IPC_DAMAGE_MAX_RECTS
 
 typedef struct
 {
     int used;
     int id;
     s5_shm_t shm;
+    int width;
+    int height;
+    s5_rect_t damage[DESKTOP_CLIENT_DAMAGE_MAX];
+    uint32_t damage_count;
 } DesktopClientWindow;
 
 static int DesktopConnected;
@@ -47,9 +52,10 @@ static DesktopClientWindow *DesktopWindowFind(int id)
     return NULL;
 }
 
-static int DesktopWindowAdd(int id, const s5_shm_t *shm)
+static int DesktopWindowAdd(int id, const s5_shm_t *shm, int width, int height)
 {
     if (!shm) return 0;
+    if (width <= 0 || height <= 0) return 0;
 
     for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
     {
@@ -58,6 +64,9 @@ static int DesktopWindowAdd(int id, const s5_shm_t *shm)
         DesktopWindows[i].used = 1;
         DesktopWindows[i].id = id;
         DesktopWindows[i].shm = *shm;
+        DesktopWindows[i].width = width;
+        DesktopWindows[i].height = height;
+        DesktopWindows[i].damage_count = 0;
 
         return 1;
     }
@@ -251,7 +260,7 @@ static int DesktopCreateWindow(
         return -1;
     }
 
-    if (!DesktopWindowAdd(reply.id, &shm))
+    if (!DesktopWindowAdd(reply.id, &shm, width, height))
     {
         DesktopDestroyRequest(reply.id);
         s5ShmDestroy(&shm);
@@ -278,9 +287,204 @@ static int DesktopDestroyWindow(int window)
     return 1;
 }
 
+static int DesktopDamageRectTouches(
+    const s5_rect_t *a,
+    const s5_rect_t *b
+){
+    int64_t ax1 = a->x;
+    int64_t ay1 = a->y;
+    int64_t ax2 = ax1 + a->width;
+    int64_t ay2 = ay1 + a->height;
+    int64_t bx1 = b->x;
+    int64_t by1 = b->y;
+    int64_t bx2 = bx1 + b->width;
+    int64_t by2 = by1 + b->height;
+
+    return ax1 <= bx2 && bx1 <= ax2 && ay1 <= by2 && by1 <= ay2;
+}
+
+static s5_rect_t DesktopDamageRectUnion(
+    const s5_rect_t *a,
+    const s5_rect_t *b
+){
+    s5_rect_t out;
+    int64_t ax1 = a->x;
+    int64_t ay1 = a->y;
+    int64_t ax2 = ax1 + a->width;
+    int64_t ay2 = ay1 + a->height;
+    int64_t bx1 = b->x;
+    int64_t by1 = b->y;
+    int64_t bx2 = bx1 + b->width;
+    int64_t by2 = by1 + b->height;
+    int64_t nx = ax1 < bx1 ? ax1 : bx1;
+    int64_t ny = ay1 < by1 ? ay1 : by1;
+    int64_t ex = ax2 > bx2 ? ax2 : bx2;
+    int64_t ey = ay2 > by2 ? ay2 : by2;
+
+    out.x = (int)nx;
+    out.y = (int)ny;
+    out.width = (int)(ex - nx);
+    out.height = (int)(ey - ny);
+
+    return out;
+}
+
+static int DesktopDamageRectValid(
+    const DesktopClientWindow *win,
+    const s5_rect_t *rect
+){
+    int64_t x2;
+    int64_t y2;
+
+    if (!win || !rect) return 0;
+    if (rect->x < 0 || rect->y < 0) return 0;
+    if (rect->width <= 0 || rect->height <= 0) return 0;
+
+    x2 = (int64_t)rect->x + (int64_t)rect->width;
+    y2 = (int64_t)rect->y + (int64_t)rect->height;
+
+    if (x2 > (int64_t)win->width) return 0;
+    if (y2 > (int64_t)win->height) return 0;
+
+    return 1;
+}
+
+static void DesktopDamageAddRect(
+    DesktopClientWindow *win,
+    const s5_rect_t *rect
+){
+    s5_rect_t merged;
+    int any;
+
+    merged = *rect;
+
+    do {
+        any = 0;
+
+        for (uint32_t i = 0; i < win->damage_count; )
+        {
+            if (!DesktopDamageRectTouches(&win->damage[i], &merged))
+            {
+                i++;
+                continue;
+            }
+
+            //expands the box
+            merged = DesktopDamageRectUnion(&win->damage[i], &merged);
+            win->damage[i] = win->damage[win->damage_count - 1 ];
+            win->damage_count--;
+            any = 1;
+        }
+    } while (any);
+
+    if (win->damage_count >= DESKTOP_CLIENT_DAMAGE_MAX)
+    {
+        win->damage_count = 1;
+        win->damage[0].x = 0;
+        win->damage[0].y = 0;
+        win->damage[0].width = win->width;
+        win->damage[0].height = win->height;
+
+        return;
+    }
+
+    win->damage[win->damage_count] = merged;
+    win->damage_count++;
+}
+
+static int DesktopDamageWindow(
+    int window,
+    const s5_rect_t *rects,
+    uint32_t count
+) {
+    DesktopClientWindow *win;
+    uint32_t i;
+
+    win = DesktopWindowFind(window);
+    if (!win) return 0;
+
+    if (count == 0) return 1;
+    if (!rects) return 0;
+
+    for (i = 0; i < count; i++)
+    {
+        if (!DesktopDamageRectValid(win, &rects[i])) return 0;
+    }
+    for (i = 0; i < count; i++)
+    {
+        DesktopDamageAddRect(win, &rects[i]);
+    }
+
+    return 1;
+}
+
+static int DesktopCommitWindow(int window)
+{
+    DesktopClientWindow *win;
+    ipc_commit_window_t req;
+    ipc_commit_window_reply_t reply;
+    ipc_msg_t msg;
+    ipc_damage_rect_t rect;
+    uint8_t payload[IPC_MAX_PAYLOAD];
+    size_t payload_size;
+    uint32_t i;
+
+    win = DesktopWindowFind(window);
+    if (!win) return 0;
+    if (win->damage_count == 0) return 1;
+    if (win->damage_count > DESKTOP_CLIENT_DAMAGE_MAX) return 0;
+
+    payload_size = sizeof(req) + (size_t)win->damage_count * sizeof(ipc_damage_rect_t);
+    if (payload_size > IPC_MAX_PAYLOAD) return 0;
+
+    memset(&req, 0, sizeof(req));
+    req.id = window;
+    req.count = win->damage_count;
+
+    memset(payload, 0, sizeof(payload));
+    memcpy(payload, &req, sizeof(req));
+
+    for (i = 0; i < win->damage_count; i++)
+    {
+        memset(&rect, 0, sizeof(rect));
+
+        rect.x = win->damage[i].x;
+        rect.y = win->damage[i].y;
+        rect.width = win->damage[i].width;
+        rect.height = win->damage[i].height;
+
+        memcpy(
+            payload + sizeof(req) + (size_t)i * sizeof(rect),
+            &rect,
+            sizeof(rect)
+        );
+    }
+
+    if (!DesktopRequest(
+        IPC_MSG_COMMIT_WINDOW,
+        payload,
+        (int)payload_size,
+        IPC_MSG_COMMIT_WINDOW_REPLY,
+        &msg
+    )) return 0;
+
+    if (msg.size != sizeof(reply)) return 0;
+
+    memcpy(&reply, msg.payload, sizeof(reply));
+
+    if (!reply.ok) return 0;
+
+    win->damage_count = 0;
+    memset(win->damage, 0, sizeof(win->damage));
+
+    return 1;
+}
+
 //all libdesktop/libs5 implementations here
 desktop_api_t desktop =
 {
     DesktopCreateWindow,
-    DesktopDestroyWindow
+    DesktopDestroyWindow,
+    DesktopDamageWindow,
+    DesktopCommitWindow
 };

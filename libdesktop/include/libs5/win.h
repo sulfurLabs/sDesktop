@@ -9,8 +9,18 @@
 
 #pragma once
 
+#include <stdint.h>
+
 /* window styles */
 #define WIN 0x0000
+
+typedef struct
+{
+    int x;
+    int y;
+    int width;
+    int height;
+} s5_rect_t;
 
 typedef struct
 {
@@ -23,6 +33,14 @@ typedef struct
         int style
     );
     int (*DestroyWindow)(
+        int window
+    );
+    int (*DamageWindow)(
+        int window,
+        const s5_rect_t *rects,
+        uint32_t count
+    );
+    int (*CommitWindow)(
         int window
     );
 
