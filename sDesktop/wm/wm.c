@@ -249,6 +249,136 @@ static void WMBlitRect(
     CompDamage(comp, sx, sy, w, h);
 }
 
+static void WMBlitScaledRect(
+    wm_t *wm,
+    const uint32_t *src,
+    int stride,
+    int src_width,
+    int src_height,
+    int dst_width,
+    int dst_height,
+    int sx,
+    int sy,
+    int w,
+    int h,
+    int srcx,
+    int srcy
+){
+    compositor_t *comp = wm->comp;
+    int sw = CompWidth(comp);
+    int sh = CompHeight(comp);
+    int ox = sx;
+    int oy = sy;
+
+    if (!src) return;
+    if (src_width <= 0 || src_height <= 0) return;
+    if (dst_width <= 0 || dst_height <= 0) return;
+    if (stride < src_width) return;
+
+    //clamp to screen
+    if (sx < 0) { w += sx; sx = 0; }
+    if (sy < 0) { h += sy; sy = 0; }
+    if (sx + w > sw) w = sw - sx;
+    if (sy + h > sh) h = sh - sy;
+    if (w <= 0 || h <= 0) return;
+
+    //the clamped part isnt drawn
+    srcx += sx - ox;
+    srcy += sy - oy;
+
+    for (int row = 0; row < h; row++)
+    {
+        uint32_t *dst = comp->fb.back + (size_t)(sy + row) * comp->fb.width + sx;
+        long long py = (long long)(srcy + row) * src_height / dst_height;
+        const uint32_t *s;
+
+        if (py < 0) py = 0;
+        if (py >= src_height) py = src_height - 1;
+        s = src + (size_t)py * stride;
+
+        for (int col = 0; col < w; col++)
+        {
+            long long px = (long long)(srcx + col) * src_width / dst_width;
+
+            if (px < 0) px = 0;
+            if (px >= src_width) px = src_width - 1;
+            dst[col] = s[px];
+        }
+    }
+
+    CompDamage(comp, sx, sy, w, h);
+}
+
+static void WMBlitWindowClient(
+    wm_t *wm,
+    window_t *win,
+    int sx,
+    int sy,
+    int w,
+    int h,
+    int srcx,
+    int srcy
+){
+    const uint32_t *src = NULL;
+
+    if (!wm || !win) return;
+
+    if (
+        win->front_buffer >= 0 &&
+        win->front_buffer < IPC_WINDOW_BUFFER_COUNT
+    ){
+        src = win->shm_buffers[win->front_buffer];
+    }
+
+    if (
+        src &&
+        win->shm_width > 0 &&
+        win->shm_height > 0 &&
+        win->shm_stride >= win->shm_width
+    ){
+        if (
+            win->shm_width == win->client_width &&
+            win->shm_height == win->client_height
+        ){
+            WMBlitRect(
+                wm,
+                src,
+                win->shm_stride,
+                sx,
+                sy,
+                w,
+                h,
+                srcx,
+                srcy
+            );
+        }
+        else
+        {
+            WMBlitScaledRect(
+                wm,
+                src,
+                win->shm_stride,
+                win->shm_width,
+                win->shm_height,
+                win->client_width,
+                win->client_height,
+                sx,
+                sy,
+                w,
+                h,
+                srcx,
+                srcy
+            );
+        }
+
+        return;
+    }
+
+    if (!win->buffer) return;
+
+    WMBlitRect(wm, win->buffer, win->stride, sx, sy, w, h, srcx, srcy);
+}
+
 void WMCompositeRegion(wm_t *wm, int x, int y, int w, int h)
 {
     wm_rect_t damage;
@@ -318,14 +448,13 @@ void WMCompositeRegion(wm_t *wm, int x, int y, int w, int h)
         };
 
         content = WMRectIntersect(damage, client);
-        if (!win->buffer) continue;
+        //if (!win->buffer) continue;
         if (content.w <= 0 || content.h <= 0) continue;
 
         //app content goes over the decoration by client offset
-        WMBlitRect(
+        WMBlitWindowClient(
             wm,
-            win->buffer,
-            win->stride,
+            win,
             content.x,
             content.y,
             content.w,
@@ -364,12 +493,9 @@ void WMBlitWindow(wm_t *wm, window_t *win)
         );
     }
 
-    if (!win->buffer) return;
-
-    WMBlitRect(
+    WMBlitWindowClient(
         wm,
-        win->buffer,
-        win->stride,
+        win,
         win->x + win->client_x,
         win->y + win->client_y,
         win->client_width,

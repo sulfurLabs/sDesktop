@@ -503,6 +503,7 @@ window_t *WindowCreate(int id, int x, int y, int client_width, int client_height
     win->client_width = client_width;
     win->client_height = client_height;
     win->visible = 1;
+    win->front_buffer = 0;
 
     snprintf(win->title, sizeof(win->title), "sWindow");
 
@@ -857,6 +858,7 @@ int WindowResize(window_t *win, int client_width, int client_height)
     int old_outer_height;
     int cpyw;
     int cpyh;
+    int uses_shm;
     char width[24];
     char height[24];
     char oldWidth[PUI_ARGS_MAX];
@@ -870,6 +872,8 @@ int WindowResize(window_t *win, int client_width, int client_height)
     if (client_width <= 0 || client_height <= 0) return 0;
     if (!ReadInsets(win, insets)) return 0;
 
+    uses_shm = win->shm_buffers[0] != NULL;
+
     if (
         !CalcOuter(
             client_width,
@@ -881,24 +885,32 @@ int WindowResize(window_t *win, int client_width, int client_height)
     ) return 0;
 
     if (!BufferBytes(outer_width, outer_height, &deco_bytes)) return 0;
-    if (!BufferBytes(client_width, client_height, &client_bytes)) return 0;
+    if (!uses_shm)
+    {
+        if (!BufferBytes(client_width, client_height, &client_bytes)) return 0;
+    }
 
     newdeco = malloc(deco_bytes);
-    newclient = malloc(client_bytes);
+    newclient = NULL;
     if (!newdeco) return 0;
-    if (!newclient)
+
+    if (!uses_shm)
     {
-        free(newdeco);
-        return 0;
+        newclient = malloc(client_bytes);
+        if (!newclient)
+        {
+            free(newdeco);
+            return 0;
+        }
     }
 
     memset(newdeco, 0, deco_bytes);
-    memset(newclient, 0, client_bytes);
+    if (newclient) memset(newclient, 0, client_bytes);
 
     cpyw = client_width < win->client_width ? client_width : win->client_width;
     cpyh = client_height < win->client_height ? client_height : win->client_height;
 
-    if (win->buffer)
+    if (!uses_shm && win->buffer)
     {
         for (int y = 0; y < cpyh; y++)
         {
@@ -969,12 +981,18 @@ int WindowResize(window_t *win, int client_width, int client_height)
     }
 
     free(win->deco);
-    free(win->buffer);
+
+    if (!uses_shm)
+    {
+        free(win->buffer);
+        win->buffer = newclient;
+        win->stride = client_width;
+    }
 
     win->deco = newdeco;
     win->deco_stride = outer_width;
-    win->buffer = newclient;
-    win->stride = client_width;
+    //win->buffer = newclient;
+    //win->stride = client_width;
 
     win->outer_width = outer_width;
     win->outer_height = outer_height;

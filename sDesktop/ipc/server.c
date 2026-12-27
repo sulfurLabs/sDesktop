@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <libs5/s5_0.1.h>
@@ -93,13 +94,21 @@ static int DesktopWindowSetupPool(
 
     for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
     {
-        win->buffers[i].pixels = (uint32_t *)(
+        win->shm_buffers[i] = (uint32_t *)(
             base + buffer_size * (size_t)i
         );
-        win->buffers[i].width = win->client_width;
-        win->buffers[i].height = win->client_height;
-        win->buffers[i].stride = win->stride;
-        win->buffers[i].size = buffer_size;
+    }
+
+    win->front_buffer = 0;
+    win->shm_width = win->client_width;
+    win->shm_height = win->client_height;
+    win->shm_stride = win->client_width;
+
+    //shm pool = client render source
+    if (win->buffer)
+    {
+        free(win->buffer);
+        win->buffer = NULL;
     }
 
     return 1;
@@ -189,6 +198,7 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
     size_t damage_msg_size;
     int valid;
     uint32_t i;
+    int scaled;
 
     //if (IpcRecv(&msg) <= 0) return;
 
@@ -313,6 +323,19 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                         strcmp(target->owner, msg.from) == 0
                     ){
                         valid = 1;
+                        scaled = 0;
+
+                        if (
+                            target->front_buffer >= 0 &&
+                            target->front_buffer < IPC_WINDOW_BUFFER_COUNT &&
+                            target->shm_buffers[target->front_buffer]
+                        ){
+                            if (
+                                target->shm_width != target->client_width ||
+                                target->shm_height != target->client_height ||
+                                target->shm_stride < target->shm_width
+                            ) scaled = 1;
+                        }
 
                         for (i = 0; i < commit_req.count; i++)
                         {
@@ -334,21 +357,35 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
 
                         if (valid)
                         {
-                            for (i = 0; i < commit_req.count; i++)
+                            if (scaled)
                             {
-                                memcpy(
-                                    &damage_rect,
-                                    msg.payload + sizeof(commit_req) + (size_t)i * sizeof(damage_rect),
-                                    sizeof(damage_rect)
-                                );
-
+                                //scaled shm content cannot be mapped exactly
                                 CompDamage(
                                     target->comp,
-                                    target->x + target->client_x + damage_rect.x,
-                                    target->y + target->client_y + damage_rect.y,
-                                    damage_rect.width,
-                                    damage_rect.height
+                                    target->x + target->client_x,
+                                    target->y + target->client_y,
+                                    target->client_width,
+                                    target->client_height
                                 );
+                            }
+                            else
+                            {
+                                for (i = 0; i < commit_req.count; i++)
+                                {
+                                    memcpy(
+                                        &damage_rect,
+                                        msg.payload + sizeof(commit_req) + (size_t)i * sizeof(damage_rect),
+                                        sizeof(damage_rect)
+                                    );
+
+                                    CompDamage(
+                                        target->comp,
+                                        target->x + target->client_x + damage_rect.x,
+                                        target->y + target->client_y + damage_rect.y,
+                                        damage_rect.width,
+                                        damage_rect.height
+                                    );
+                                }
                             }
 
                             commit_reply.ok = 1;
