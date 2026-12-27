@@ -17,7 +17,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#include <libs5/winshm.h>
+#include "../internal/winshm.h"
 
 #define SHM_NAME_MAX 32
 #define SHM_CREATE_TRIES 128

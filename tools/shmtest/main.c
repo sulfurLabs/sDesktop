@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <libs5/winshm.h>
+#include "../../libdesktop/src/internal/winshm.h"
 
 int main(void)
 {

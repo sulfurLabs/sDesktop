@@ -13,7 +13,7 @@
 #include <sys/shm.h>
 #include <unistd.h>
 
-#include <libs5/winshm.h>
+#include "internal/winshm.h"
 
 //one fd per process
 static int ShmFd = -1;

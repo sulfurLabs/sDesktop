@@ -38,7 +38,7 @@ $(OUT): $(BUILD)/main.o $(LIBDESKTOP_LIB) $(LIBC)/build/crt0.o $(LIBC)/build/lib
 	$(LD) $(LDFLAGS) $(LIBC)/build/crt0.o $(BUILD)/main.o $(LIBDESKTOP_LIB) $(LIBC)/build/libc.a -o $@
 	@echo "shmtest was successfully built!"
 
-$(BUILD)/main.o: main.c $(LIBDESKTOP)/include/libs5/winshm.h
+$(BUILD)/main.o: main.c $(LIBDESKTOP)/src/internal/winshm.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -46,7 +46,7 @@ $(LIBDESKTOP_LIB): $(LIBDESKTOP)/src/libdesktop.c $(LIBDESKTOP)/src/winshm.c \
                    $(LIBDESKTOP)/Makefile                                    \
                    $(LIBDESKTOP)/include/libs5/s5_0.1.h                      \
                    $(LIBDESKTOP)/include/libs5/win.h                         \
-                   $(LIBDESKTOP)/include/libs5/winshm.h                      \
+                   $(LIBDESKTOP)/src/internal/winshm.h                       \
                    $(DESKTOP)/sDesktop/ipc/ipc.c                             \
                    $(DESKTOP)/sDesktop/ipc/layer.c                           \
                    $(DESKTOP)/sDesktop/ipc/fileshare.c                       \

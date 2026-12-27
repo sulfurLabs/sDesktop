@@ -13,7 +13,7 @@
 
 #include <libs5/s5_0.1.h>
 #include <libs5/win.h>
-#include <libs5/winshm.h>
+#include "internal/winshm.h"
 
 #include "ipc/ipc.h"
 
@@ -28,6 +28,8 @@ typedef struct
     s5_shm_t shm;
     int width;
     int height;
+    int server_destroyed;
+    int rollback;
     s5_rect_t damage[DESKTOP_CLIENT_DAMAGE_MAX];
     uint32_t damage_count;
 } DesktopClientWindow;
@@ -52,32 +54,52 @@ static DesktopClientWindow *DesktopWindowFind(int id)
     return NULL;
 }
 
-static int DesktopWindowAdd(int id, const s5_shm_t *shm, int width, int height)
+static DesktopClientWindow *DesktopWindowReserve(void)
 {
-    if (!shm) return 0;
-    if (width <= 0 || height <= 0) return 0;
-
     for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
     {
         if (DesktopWindows[i].used) continue;
 
+        memset(&DesktopWindows[i], 0, sizeof(DesktopWindows[i]));
         DesktopWindows[i].used = 1;
-        DesktopWindows[i].id = id;
+        /*DesktopWindows[i].id = id;
         DesktopWindows[i].shm = *shm;
         DesktopWindows[i].width = width;
         DesktopWindows[i].height = height;
-        DesktopWindows[i].damage_count = 0;
+        DesktopWindows[i].damage_count = 0;*/
 
-        return 1;
+        return &DesktopWindows[i];
     }
 
-    return 0;
+    return NULL;
 }
 
-static void DesktopWindowRemove(int id)
-{
-    DesktopClientWindow *win = DesktopWindowFind(id);
+static int DesktopWindowAdd(
+    DesktopClientWindow *win,
+    int id,
+    const s5_shm_t *shm,
+    int width,
+    int height
+){
+    if (!win) return 0;
+    if (!win->used) return 0;
+    if (!shm) return 0;
+    if (id <= 0) return 0;
+    if (width <= 0 || height <= 0) return 0;
 
+    win->id = id;
+    win->shm = *shm;
+    win->width = width;
+    win->height = height;
+    win->server_destroyed = 0;
+    win->rollback = 0;
+    win->damage_count = 0;
+
+    return 1;
+}
+
+static void DesktopWindowRemove(DesktopClientWindow *win)
+{
     if (!win) return;
 
     memset(win, 0, sizeof(*win));
@@ -165,6 +187,55 @@ static int DesktopDestroyRequest(int window)
     return 1;
 }
 
+static int DesktopWindowCleanup(DesktopClientWindow *win)
+{
+    if (!win) return 0;
+    if (!win->used) return 0;
+
+    if (!win->server_destroyed)
+    {
+        if (win->id <= 0) return 0;
+        if (!DesktopDestroyRequest(win->id)) return 0;
+
+        win->server_destroyed = 1;
+    }
+
+    if (!s5ShmDestroy(&win->shm)) return 0;
+
+    DesktopWindowRemove(win);
+
+    return 1;
+}
+
+static void DesktopRetryRollback(void)
+{
+    for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
+    {
+        if (!DesktopWindows[i].used) continue;
+        if (!DesktopWindows[i].rollback) continue;
+
+        DesktopWindowCleanup(&DesktopWindows[i]);
+    }
+}
+
+static void DesktopShmRollback(
+    DesktopClientWindow *win,
+    s5_shm_t *shm,
+    int server_destroyed
+){
+    if (!win || !shm) return;
+
+    if (!s5ShmDestroy(shm))
+    {
+        win->shm = *shm;
+        win->server_destroyed = server_destroyed;
+        win->rollback = 1;
+        return;
+    }
+
+    DesktopWindowRemove(win);
+}
+
 int sdCheckABI(void)
 {
     ipc_abi_req_t req;
@@ -206,6 +277,7 @@ static int DesktopCreateWindow(
     ipc_msg_t msg;
     s5_shm_t shm;
     size_t shm_size;
+    DesktopClientWindow *win;
 
     //looks for title, sizes and if its a window/popup or whatever else
     if (!title) return -1;
@@ -216,9 +288,18 @@ static int DesktopCreateWindow(
     if (y < -IPC_COORD_MAX || y > IPC_COORD_MAX) return -1;
     if (style != WIN) return -1;
 
+    DesktopRetryRollback();
+
+    win = DesktopWindowReserve();
+    if (!win) return -1;
+
     shm_size = (size_t)width * (size_t)height * sizeof(uint32_t);
 
-    if (!s5ShmCreate(shm_size, &shm)) return -1;
+    if (!s5ShmCreate(shm_size, &shm))
+    {
+        DesktopWindowRemove(win);
+        return -1;
+    }
 
     memset(&req, 0, sizeof(req));
     snprintf(req.title, sizeof(req.title), "%s", title);
@@ -237,13 +318,13 @@ static int DesktopCreateWindow(
         IPC_MSG_CREATE_WINDOW_REPLY,
         &msg
     )) {
-        s5ShmDestroy(&shm);
+        DesktopShmRollback(win, &shm, 1);
         return -1;
     }
 
     if (msg.size != sizeof(reply))
     {
-        s5ShmDestroy(&shm);
+        DesktopShmRollback(win, &shm, 1);
         return -1;
     }
 
@@ -251,19 +332,26 @@ static int DesktopCreateWindow(
 
     if (!reply.ok)
     {
-        s5ShmDestroy(&shm);
+        DesktopShmRollback(win, &shm, 1);
         return -1;
     }
     if (reply.id <= 0)
     {
-        s5ShmDestroy(&shm);
+        DesktopShmRollback(win, &shm, 1);
         return -1;
     }
 
-    if (!DesktopWindowAdd(reply.id, &shm, width, height))
+    if (!DesktopWindowAdd(win, reply.id, &shm, width, height))
     {
-        DesktopDestroyRequest(reply.id);
-        s5ShmDestroy(&shm);
+        win->id = reply.id;
+        win->shm = shm;
+        win->width = width;
+        win->height = height;
+        win->server_destroyed = 0;
+        win->rollback = 1;
+
+        DesktopWindowCleanup(win);
+
         return -1;
     }
 
@@ -278,13 +366,7 @@ static int DesktopDestroyWindow(int window)
     win = DesktopWindowFind(window);
     if (!win) return 0;
 
-    if (!DesktopDestroyRequest(window)) return 0;
-
-    s5ShmDestroy(&win->shm);
-
-    DesktopWindowRemove(window);
-
-    return 1;
+    return DesktopWindowCleanup(win);
 }
 
 static int DesktopDamageRectTouches(
@@ -402,6 +484,7 @@ static int DesktopDamageWindow(
 
     win = DesktopWindowFind(window);
     if (!win) return 0;
+    if (win->server_destroyed || win->rollback) return 0;
 
     if (count == 0) return 1;
     if (!rects) return 0;
@@ -431,6 +514,7 @@ static int DesktopCommitWindow(int window)
 
     win = DesktopWindowFind(window);
     if (!win) return 0;
+    if (win->server_destroyed || win->rollback) return 0;
     if (win->damage_count == 0) return 1;
     if (win->damage_count > DESKTOP_CLIENT_DAMAGE_MAX) return 0;
 
