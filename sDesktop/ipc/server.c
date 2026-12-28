@@ -103,6 +103,8 @@ static int DesktopWindowSetupPool(
     win->shm_width = win->client_width;
     win->shm_height = win->client_height;
     win->shm_stride = win->client_width;
+    win->front_width = win->client_width;
+    win->front_height = win->client_height;
     win->release_pending = 0;
     win->release_buffer = -1;
     win->release_serial = 0;
@@ -437,7 +439,30 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                     ){
                         valid = 1;
 
-                        for (i = 0; i < commit_req.count; i++)
+                        if (commit_req.width == 0 || commit_req.height == 0)
+                        {
+                            valid = 0;
+                        }
+
+                        if (
+                            valid &&
+                            (
+                                commit_req.width > (uint32_t)target->shm_width ||
+                                commit_req.height > (uint32_t)target->shm_height
+                            )
+                        ){
+                            valid = 0;
+                        }
+
+                        if (
+                            valid &&
+                            commit_req.configure_serial >
+                            target->configure_serial
+                        ){
+                            valid = 0;
+                        }
+
+                        for (i = 0; valid && i < commit_req.count; i++)
                         {
                             memcpy(
                                 &damage_rect,
@@ -446,8 +471,8 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                             );
 
                             if (!DesktopDamageRectValid(
-                                target->shm_width,
-                                target->shm_height,
+                                (int)commit_req.width,
+                                (int)commit_req.height,
                                 &damage_rect
                             )){
                                 valid = 0;
@@ -509,6 +534,8 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                                 int old_front = target->front_buffer;
 
                                 target->front_buffer = (int)commit_req.buffer;
+                                target->front_width = (int)commit_req.width;
+                                target->front_height = (int)commit_req.height;
                                 target->release_pending = 1;
                                 target->release_buffer = old_front;
                                 target->release_serial = commit_req.serial;
@@ -517,9 +544,9 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
 
                                 scaled = 0;
                                 if (
-                                    target->shm_width != target->client_width ||
-                                    target->shm_height != target->client_height ||
-                                    target->shm_stride < target->shm_width
+                                    target->front_width != target->client_width ||
+                                    target->front_height != target->client_height ||
+                                    target->shm_stride < target->front_width
                                 ) scaled = 1;
 
                                 if (scaled)

@@ -334,11 +334,16 @@ static void WMBlitWindowClient(
         src &&
         win->shm_width > 0 &&
         win->shm_height > 0 &&
-        win->shm_stride >= win->shm_width
+        win->shm_stride >= win->shm_width &&
+        win->front_width > 0 &&
+        win->front_height > 0 &&
+        win->front_width <= win->shm_width &&
+        win->front_height <= win->shm_height &&
+        win->shm_stride >= win->front_width
     ){
         if (
-            win->shm_width == win->client_width &&
-            win->shm_height == win->client_height
+            win->front_width == win->client_width &&
+            win->front_height == win->client_height
         ){
             WMBlitRect(
                 wm,
@@ -358,8 +363,8 @@ static void WMBlitWindowClient(
                 wm,
                 src,
                 win->shm_stride,
-                win->shm_width,
-                win->shm_height,
+                win->front_width,
+                win->front_height,
                 win->client_width,
                 win->client_height,
                 sx,

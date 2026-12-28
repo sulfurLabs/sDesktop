@@ -56,6 +56,8 @@ typedef struct
     int shm_width;
     int shm_height;
     int shm_stride;
+    int front_width;
+    int front_height;
 
     int release_pending;
     int release_buffer;

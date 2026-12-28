@@ -108,6 +108,9 @@ typedef struct
     uint32_t buffer;
     uint64_t serial;
     uint32_t count;
+    uint32_t width;
+    uint32_t height;
+    uint64_t configure_serial;
 } ipc_commit_window_t;
 typedef struct
 {

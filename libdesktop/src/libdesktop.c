@@ -27,8 +27,16 @@ typedef struct
     int used;
     int id;
     s5_shm_t shm;
-    int width;
-    int height;
+    int capacity_width;
+    int capacity_height;
+    uint32_t surface_width;
+    uint32_t surface_height;
+    uint32_t configure_width;
+    uint32_t configure_height;
+    uint64_t configure_serial;
+    uint32_t acquired_width;
+    uint32_t acquired_height;
+    uint64_t acquired_configure_serial;
     size_t buffer_size;
     uint32_t *buffers[IPC_WINDOW_BUFFER_COUNT];
     uint64_t early_release_serial;
@@ -118,8 +126,16 @@ static int DesktopWindowAdd(
 
     win->id = id;
     win->shm = *shm;
-    win->width = width;
-    win->height = height;
+    win->capacity_width = width;
+    win->capacity_height = height;
+    win->surface_width = (uint32_t)width;
+    win->surface_height = (uint32_t)height;
+    win->configure_width = (uint32_t)width;
+    win->configure_height = (uint32_t)height;
+    win->configure_serial = 0;
+    win->acquired_width = 0;
+    win->acquired_height = 0;
+    win->acquired_configure_serial = 0;
     win->stride = (uint32_t)width;
     win->buffer_size = buffer_size;
     win->front_buffer = 0;
@@ -210,8 +226,12 @@ static int DesktopWindowEventResize(const ipc_msg_t *msg)
     if (!win) return 0;
     if (win->server_destroyed || win->rollback) return 0;
 
-    if (!win->resize_pending || resize.serial >= win->resize_serial)
+    if (resize.serial > win->configure_serial)
     {
+        win->configure_width = resize.width;
+        win->configure_height = resize.height;
+        win->configure_serial = resize.serial;
+
         win->resize_pending = 1;
         win->resize_width = resize.width;
         win->resize_height = resize.height;
@@ -623,8 +643,8 @@ static int DesktopCreateWindow(
     {
         win->id = reply.id;
         win->shm = shm;
-        win->width = width;
-        win->height = height;
+        win->capacity_width = width;
+        win->capacity_height = height;
         win->buffer_size = buffer_size;
         win->server_destroyed = 0;
         win->rollback = 1;
@@ -663,14 +683,18 @@ static int DesktopSyncBuffer(
     if (dst_buffer < 0 || dst_buffer >= IPC_WINDOW_BUFFER_COUNT) return 0;
     if (src_buffer < 0 || src_buffer >= IPC_WINDOW_BUFFER_COUNT) return 0;
     if (dst_buffer == src_buffer) return 0;
-    if (win->width <= 0 || win->height <= 0) return 0;
+    if (win->surface_width == 0 || win->surface_height == 0) return 0;
+    if (
+        win->surface_width > (uint32_t)win->capacity_width ||
+        win->surface_height > (uint32_t)win->capacity_height
+    ) return 0;
 
     src = win->buffers[src_buffer];
     dst = win->buffers[dst_buffer];
     if (!src || !dst) return 0;
 
-    width = (uint32_t)win->width;
-    height = (uint32_t)win->height;
+    width = win->surface_width;
+    height = win->surface_height;
     stride = win->stride;
     if (stride < width) return 0;
 
@@ -731,6 +755,8 @@ static int DesktopAcquireSurface(int window, s5_surface_t *surface)
 {
     DesktopClientWindow *win;
     int buffer;
+    uint32_t width;
+    uint32_t height;
 
     if (!surface) return -1;
     memset(surface, 0, sizeof(*surface));
@@ -739,12 +765,21 @@ static int DesktopAcquireSurface(int window, s5_surface_t *surface)
     if (!win) return -1;
     if (win->server_destroyed || win->rollback) return -1;
     if (win->acquired_buffer != -1) return -1;
-    if (win->width <= 0 || win->height <= 0) return -1;
-    if (win->stride < (uint32_t)win->width) return -1;
+    if (win->capacity_width <= 0 || win->capacity_height <= 0) return -1;
+    if (win->stride < (uint32_t)win->capacity_width) return -1;
     if (
         win->front_buffer < 0 ||
         win->front_buffer >= IPC_WINDOW_BUFFER_COUNT
     ) return -1;
+
+    width = win->configure_width;
+    height = win->configure_height;
+
+    if (width == 0 || height == 0) return -1;
+    if (
+        width > (uint32_t)win->capacity_width ||
+        height > (uint32_t)win->capacity_height
+    ) return 0;
 
     buffer = -1;
     for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
@@ -769,13 +804,16 @@ static int DesktopAcquireSurface(int window, s5_surface_t *surface)
 
     win->buffer_available[buffer] = 0;
     win->acquired_buffer = buffer;
+    win->acquired_width = width;
+    win->acquired_height = height;
+    win->acquired_configure_serial = win->configure_serial;
     win->damage_count = 0;
 
     memset(win->damage, 0, sizeof(win->damage));
 
     surface->pixels = win->buffers[buffer];
-    surface->width = (uint32_t)win->width;
-    surface->height = (uint32_t)win->height;
+    surface->width = width;
+    surface->height = height;
     surface->stride = win->stride;
 
     return 1;
@@ -831,14 +869,15 @@ static int DesktopDamageRectValid(
     int64_t y2;
 
     if (!win || !rect) return 0;
+    if (win->acquired_width == 0 || win->acquired_height == 0) return 0;
     if (rect->x < 0 || rect->y < 0) return 0;
     if (rect->width <= 0 || rect->height <= 0) return 0;
 
     x2 = (int64_t)rect->x + (int64_t)rect->width;
     y2 = (int64_t)rect->y + (int64_t)rect->height;
 
-    if (x2 > (int64_t)win->width) return 0;
-    if (y2 > (int64_t)win->height) return 0;
+    if (x2 > (int64_t)win->acquired_width) return 0;
+    if (y2 > (int64_t)win->acquired_height) return 0;
 
     return 1;
 }
@@ -876,8 +915,8 @@ static void DesktopDamageAddRect(
         win->damage_count = 1;
         win->damage[0].x = 0;
         win->damage[0].y = 0;
-        win->damage[0].width = win->width;
-        win->damage[0].height = win->height;
+        win->damage[0].width = (int)win->acquired_width;
+        win->damage[0].height = (int)win->acquired_height;
 
         return;
     }
@@ -901,6 +940,7 @@ static int DesktopDamageWindow(
         win->acquired_buffer < 0 ||
         win->acquired_buffer >= IPC_WINDOW_BUFFER_COUNT
     ) return 0;
+    if (win->acquired_width == 0 || win->acquired_height == 0) return 0;
 
     if (count == 0) return 1;
     if (!rects) return 0;
@@ -928,6 +968,11 @@ static int DesktopCommitWindow(int window)
     size_t payload_size;
     uint64_t serial;
     uint32_t i;
+    uint32_t acquired_width;
+    uint32_t acquired_height;
+    uint64_t acquired_configure_serial;
+    uint32_t commit_count;
+    int dimensions_changed;
     int acquired;
     int old_front;
 
@@ -943,16 +988,34 @@ static int DesktopCommitWindow(int window)
         win->front_buffer == acquired
     ) return 0;
 
-    if (win->damage_count == 0) return 1;
-    if (win->damage_count > DESKTOP_CLIENT_DAMAGE_MAX) return 0;
+    acquired_width = win->acquired_width;
+    acquired_height = win->acquired_height;
+    acquired_configure_serial = win->acquired_configure_serial;
+
+    if (acquired_width == 0 || acquired_height == 0) return 0;
+    if (
+        acquired_width > (uint32_t)win->capacity_width ||
+        acquired_height > (uint32_t)win->capacity_height
+    ) return 0;
+    if (win->stride < acquired_width) return 0;
+
+    dimensions_changed =
+        acquired_width != win->surface_width ||
+        acquired_height != win->surface_height
+    ;
+
+    commit_count = dimensions_changed ? 1 : win->damage_count;
+
+    if (commit_count == 0) return 1;
+    if (commit_count > DESKTOP_CLIENT_DAMAGE_MAX) return 0;
     if (win->commit_serial == (uint64_t)-1) return 0;
     if (sizeof(req) > (size_t)IPC_MAX_PAYLOAD) return 0;
     if (
-        win->damage_count >
+        commit_count >
         (size_t)((IPC_MAX_PAYLOAD - sizeof(req)) / sizeof(ipc_damage_rect_t))
     ) return 0;
 
-    payload_size = sizeof(req) + (size_t)win->damage_count * sizeof(ipc_damage_rect_t);
+    payload_size = sizeof(req) + (size_t)commit_count * sizeof(ipc_damage_rect_t);
     if (payload_size > IPC_MAX_PAYLOAD) return 0;
 
     serial = win->commit_serial + 1;
@@ -961,19 +1024,32 @@ static int DesktopCommitWindow(int window)
     req.id = window;
     req.buffer = (uint32_t)acquired;
     req.serial = serial;
-    req.count = win->damage_count;
+    req.count = commit_count;
+    req.width = acquired_width;
+    req.height = acquired_height;
+    req.configure_serial = acquired_configure_serial;
 
     memset(payload, 0, sizeof(payload));
     memcpy(payload, &req, sizeof(req));
 
-    for (i = 0; i < win->damage_count; i++)
+    for (i = 0; i < commit_count; i++)
     {
         memset(&rect, 0, sizeof(rect));
 
-        rect.x = win->damage[i].x;
-        rect.y = win->damage[i].y;
-        rect.width = win->damage[i].width;
-        rect.height = win->damage[i].height;
+        if (dimensions_changed)
+        {
+            rect.x = 0;
+            rect.y = 0;
+            rect.width = (int)acquired_width;
+            rect.height = (int)acquired_height;
+        }
+        else
+        {
+            rect.x = win->damage[i].x;
+            rect.y = win->damage[i].y;
+            rect.width = win->damage[i].width;
+            rect.height = win->damage[i].height;
+        }
 
         memcpy(
             payload + sizeof(req) + (size_t)i * sizeof(rect),
@@ -1024,11 +1100,26 @@ static int DesktopCommitWindow(int window)
     win->early_release_serial = 0;
     win->commit_serial = serial;
     win->acquired_buffer = -1;
+    win->acquired_width = 0;
+    win->acquired_height = 0;
+    win->acquired_configure_serial = 0;
+    win->surface_width = acquired_width;
+    win->surface_height = acquired_height;
 
-    win->committed_damage_count = win->damage_count;
-    for (i = 0; i < win->damage_count; i++)
+    win->committed_damage_count = commit_count;
+    if (dimensions_changed)
     {
-        win->committed_damage[i] = win->damage[i];
+        win->committed_damage[0].x = 0;
+        win->committed_damage[0].y = 0;
+        win->committed_damage[0].width = (int)acquired_width;
+        win->committed_damage[0].height = (int)acquired_height;
+    }
+    else
+    {
+        for (i = 0; i < commit_count; i++)
+        {
+            win->committed_damage[i] = win->damage[i];
+        }
     }
     win->committed_damage_valid = 1;
 
