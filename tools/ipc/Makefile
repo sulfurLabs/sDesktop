@@ -22,6 +22,7 @@ CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector         \
           -mno-mmx -mno-red-zone -Wall -Wextra -std=gnu11 -D__sulfur__ -O2   \
           -I$(LIBC)/include                                                  \
           -I$(DESKTOP)/libdesktop/include                                    \
+          -I$(DESKTOP)/pyritUI/libinclude                                    \
           -I$(DESKTOP)/sDesktop
 
 LDFLAGS := -nostdlib -static -no-pie -T $(DESKTOP)/user.ld
@@ -29,17 +30,29 @@ LDFLAGS := -nostdlib -static -no-pie -T $(DESKTOP)/user.ld
 LIBDESKTOP     := $(DESKTOP)/libdesktop
 LIBDESKTOP_LIB := $(LIBDESKTOP)/build/libdesktop.a
 
+PUI_PARSER     := $(DESKTOP)/pyritUI
+PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
+PUI_SRCS       := $(shell find $(PUI_PARSER)/src $(PUI_PARSER)/libinclude -type f \( -name '*.c' -o -name '*.h' \))
+
+PSF_DIR  := $(DESKTOP)/libpsf
+PSF_LIB  := $(PSF_DIR)/build/psf.a
+PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
+
+BMP_DIR  := $(DESKTOP)/libbmp
+BMP_LIB  := $(BMP_DIR)/build/libbmp.a
+BMP_SRCS := $(wildcard $(BMP_DIR)/*.c $(BMP_DIR)/*.h)
+
 BUILD := build
 OUT   := $(BUILD)/ipctest.elf
 
 all: $(OUT) install
 
-$(OUT): $(BUILD)/main.o $(LIBDESKTOP_LIB) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a
+$(OUT): $(BUILD)/main.o $(LIBDESKTOP_LIB) $(PUI_PARSER_LIB) $(PSF_LIB) $(BMP_LIB) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a
 	@echo "Building ipctest for sulfurOS..."
-	$(LD) $(LDFLAGS) $(LIBC)/build/crt0.o $(BUILD)/main.o $(LIBDESKTOP_LIB) $(LIBC)/build/libc.a -o $@
+	$(LD) $(LDFLAGS) $(LIBC)/build/crt0.o $(BUILD)/main.o $(LIBDESKTOP_LIB) $(PUI_PARSER_LIB) $(PSF_LIB) $(BMP_LIB) $(LIBC)/build/libc.a -o $@
 	@echo "ipctest was successfully built!"
 
-$(BUILD)/main.o: main.c
+$(BUILD)/main.o: main.c $(PUI_PARSER)/libinclude/pui.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -54,6 +67,15 @@ $(LIBDESKTOP_LIB): $(LIBDESKTOP)/src/libdesktop.c $(LIBDESKTOP)/Makefile \
 
 $(LIBC)/build/crt0.o $(LIBC)/build/libc.a:
 	$(MAKE) -C $(LIBC)
+
+$(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
+	$(MAKE) -C $(PUI_PARSER)
+
+$(PSF_LIB): $(PSF_SRCS) $(PSF_DIR)/Makefile
+	$(MAKE) -C $(PSF_DIR)
+
+$(BMP_LIB): $(BMP_SRCS) $(BMP_DIR)/Makefile
+	$(MAKE) -C $(BMP_DIR)
 
 install: $(OUT)
 	@mkdir -p $(ROOTFS_PATH)
