@@ -24,13 +24,17 @@ typedef struct
 
 typedef enum
 {
-    S5ER_WINDOWCLOSE
+    S5ER_WINDOWCLOSE,
+    S5ER_WINDOWRESIZE
 } s5_event_type_t;
 
 typedef struct
 {
     s5_event_type_t type;
     int window;
+    uint32_t width;
+    uint32_t height;
+    uint64_t serial;
 } s5_event_t;
 
 typedef struct

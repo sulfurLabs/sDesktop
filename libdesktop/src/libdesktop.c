@@ -45,6 +45,10 @@ typedef struct
     int rollback;
     int close_pending;
     int close_seen;
+    int resize_pending;
+    uint32_t resize_width;
+    uint32_t resize_height;
+    uint64_t resize_serial;
     s5_rect_t damage[DESKTOP_CLIENT_DAMAGE_MAX];
     s5_rect_t committed_damage[DESKTOP_CLIENT_DAMAGE_MAX];
     uint32_t committed_damage_count;
@@ -144,6 +148,10 @@ static int DesktopWindowAdd(
     win->rollback = 0;
     win->close_pending = 0;
     win->close_seen = 0;
+    win->resize_pending = 0;
+    win->resize_width = 0;
+    win->resize_height = 0;
+    win->resize_serial = 0;
     win->damage_count = 0;
 
     return 1;
@@ -180,6 +188,35 @@ static int DesktopWindowEventClose(int window)
     //one close event per window possible
     win->close_seen = 1;
     win->close_pending = 1;
+
+    return 1;
+}
+
+static int DesktopWindowEventResize(const ipc_msg_t *msg)
+{
+    ipc_window_resize_t resize;
+    DesktopClientWindow *win;
+
+    if (!msg) return 0;
+    if (msg->size != (int)sizeof(resize)) return 0;
+
+    memcpy(&resize, msg->payload, sizeof(resize));
+
+    if (resize.id <= 0) return 0;
+    if (resize.width == 0 || resize.height == 0) return 0;
+    if (resize.serial == 0) return 0;
+
+    win = DesktopWindowFind(resize.id);
+    if (!win) return 0;
+    if (win->server_destroyed || win->rollback) return 0;
+
+    if (!win->resize_pending || resize.serial >= win->resize_serial)
+    {
+        win->resize_pending = 1;
+        win->resize_width = resize.width;
+        win->resize_height = resize.height;
+        win->resize_serial = resize.serial;
+    }
 
     return 1;
 }
@@ -252,6 +289,11 @@ static int DesktopHandleAsyncMessage(const ipc_msg_t *msg)
         return DesktopWindowEventClose(close_event.id);
     }
 
+    if (msg->type == IM_WINDOWRESIZE)
+    {
+        return DesktopWindowEventResize(msg);
+    }
+
     if (msg->type == IM_BUFFERRELEASE)
     {
         return DesktopWindowEventBufferRelease(msg);
@@ -277,6 +319,36 @@ static int DesktopPopEvent(s5_event_t *event)
 
         event->type = S5ER_WINDOWCLOSE;
         event->window = win->id;
+
+        return 1;
+    }
+
+    for (int i = 0; i < DESKTOP_CLIENT_WINDOW_MAX; i++)
+    {
+        DesktopClientWindow *win = &DesktopWindows[i];
+        uint32_t width;
+        uint32_t height;
+        uint64_t serial;
+
+        if (!win->used) continue;
+        if (!win->resize_pending) continue;
+
+        width = win->resize_width;
+        height = win->resize_height;
+        serial = win->resize_serial;
+
+        win->resize_pending = 0;
+        win->resize_width = 0;
+        win->resize_height = 0;
+        win->resize_serial = 0;
+
+        if (win->server_destroyed || win->rollback) continue;
+
+        event->type = S5ER_WINDOWRESIZE;
+        event->window = win->id;
+        event->width = width;
+        event->height = height;
+        event->serial = serial;
 
         return 1;
     }

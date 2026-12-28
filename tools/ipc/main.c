@@ -58,7 +58,7 @@ int main(void)
     pui_Target target;
     pui_Event event = { 0 };
 
-    printf("ipctest: getting surface now...\n")
+    printf("ipctest: getting surface now...\n");
 
     desktop.AcquireSurface(AppWindow, &surface);
 

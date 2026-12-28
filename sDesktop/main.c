@@ -316,6 +316,7 @@ int main(void)
 
             //the pickup shouldnt block the desktop normaly
             DesktopIpcProcess(&wm);
+            DesktopIpcResizeWindows(&wm);
 
             if (CompIsDirty(&comp))
             {

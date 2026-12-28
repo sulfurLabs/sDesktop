@@ -213,6 +213,57 @@ void DesktopIpcReleaseBuffers(wm_t *wm)
     }
 }
 
+static int DesktopSendWindowResize(window_t *win)
+{
+    ipc_msg_t msg;
+    ipc_window_resize_t resize_event;
+
+    if (!win) return 0;
+    if (!win->resize_pending) return 0;
+    if (!win->owner[0]) return 0;
+    if (win->id <= 0) return 0;
+    if (win->resize_width <= 0 || win->resize_height <= 0) return 0;
+    if (win->resize_serial == 0) return 0;
+
+    memset(&resize_event, 0, sizeof(resize_event));
+    resize_event.id = win->id;
+    resize_event.width = (uint32_t)win->resize_width;
+    resize_event.height = (uint32_t)win->resize_height;
+    resize_event.serial = win->resize_serial;
+
+    memset(&msg, 0, sizeof(msg));
+    msg.type = IM_WINDOWRESIZE;
+    msg.size = sizeof(resize_event);
+    msg.id = 0;
+
+    snprintf(msg.to, sizeof(msg.to), "%s", win->owner);
+    memcpy(msg.payload, &resize_event, sizeof(resize_event));
+
+    if (!IpcSend(&msg)) return 0;
+
+    win->resize_pending = 0;
+    win->resize_width = 0;
+    win->resize_height = 0;
+    win->resize_serial = 0;
+
+    return 1;
+}
+
+void DesktopIpcResizeWindows(wm_t *wm)
+{
+    if (!wm) return;
+
+    for (int i = 0; i < wm->count; i++)
+    {
+        window_t *win = wm->windows[i];
+
+        if (!win) continue;
+        if (!win->resize_pending) continue;
+
+        DesktopSendWindowResize(win);
+    }
+}
+
 int DesktopIpcInit(void)
 {
     if (!IpcInit(NULL, IPC_DESKTOP_NAME)) return 0;

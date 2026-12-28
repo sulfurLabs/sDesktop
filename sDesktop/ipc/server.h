@@ -17,6 +17,7 @@ int DesktopIpcInit(void);
 // shouldnt be a big performance problem
 void DesktopIpcProcess(wm_t *wm);
 void DesktopIpcReleaseBuffers(wm_t *wm);
+void DesktopIpcResizeWindows(wm_t *wm);
 void DesktopIpcUnInit(void);
 
 #endif

@@ -36,6 +36,11 @@ typedef struct
     int visible;
     int pending_close;
     int close_notified;
+    int resize_pending;
+    int resize_width;
+    int resize_height;
+    uint64_t resize_serial;
+    uint64_t configure_serial;
 
     char title[WINDOW_TITLE_MAX];
     char owner[WINDOW_OWNER_MAX];

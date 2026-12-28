@@ -43,7 +43,9 @@ typedef enum
 
     IM_WINDOWCLOSE = 11,
 
-    IM_BUFFERRELEASE = 12
+    IM_BUFFERRELEASE = 12,
+
+    IM_WINDOWRESIZE = 13
 } ipc_msg_type_t;
 typedef struct
 {
@@ -123,6 +125,14 @@ typedef struct
 {
     int id;
 } ipc_window_close_t;
+
+typedef struct
+{
+    int id;
+    uint32_t width;
+    uint32_t height;
+    uint64_t serial;
+} ipc_window_resize_t;
 
 #define IPC_DAMAGE_MAX_RECTS \
     ((IPC_MAX_PAYLOAD - sizeof(ipc_commit_window_t)) / sizeof(ipc_damage_rect_t))

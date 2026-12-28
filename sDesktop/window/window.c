@@ -999,6 +999,25 @@ int WindowResize(window_t *win, int client_width, int client_height)
     //win->buffer = newclient;
     //win->stride = client_width;
 
+    if (
+        win->client_width != client_width ||
+        win->client_height != client_height
+    ){
+        if (win->configure_serial == (uint64_t)-1)
+        {
+            win->configure_serial = 1;
+        }
+        else
+        {
+            win->configure_serial++;
+        }
+
+        win->resize_pending = 1;
+        win->resize_width = client_width;
+        win->resize_height = client_height;
+        win->resize_serial = win->configure_serial;
+    }
+
     win->outer_width = outer_width;
     win->outer_height = outer_height;
     win->client_width = client_width;
