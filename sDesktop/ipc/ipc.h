@@ -22,7 +22,7 @@
 #define IPC_COORD_MAX       32768
 #define IPC_WINDOW_MAX       8192
 #define IPC_WINDOW_BUFFER_COUNT 2
-#define IPC_DAMAGE_MAX_RECTS   15
+//#define IPC_DAMAGE_MAX_RECTS   15
 
 typedef enum
 {
@@ -41,7 +41,9 @@ typedef enum
     IPC_MSG_COMMIT_WINDOW = 9,
     IPC_MSG_COMMIT_WINDOW_REPLY = 10,
 
-    IM_WINDOWCLOSE = 11
+    IM_WINDOWCLOSE = 11,
+
+    IM_BUFFERRELEASE = 12
 } ipc_msg_type_t;
 typedef struct
 {
@@ -101,6 +103,8 @@ typedef struct
 typedef struct
 {
     int id;
+    uint32_t buffer;
+    uint64_t serial;
     uint32_t count;
 } ipc_commit_window_t;
 typedef struct
@@ -111,7 +115,17 @@ typedef struct
 typedef struct
 {
     int id;
+    uint32_t buffer;
+    uint64_t serial;
+} ipc_buffer_release_t;
+
+typedef struct
+{
+    int id;
 } ipc_window_close_t;
+
+#define IPC_DAMAGE_MAX_RECTS \
+    ((IPC_MAX_PAYLOAD - sizeof(ipc_commit_window_t)) / sizeof(ipc_damage_rect_t))
 
 enum
 {

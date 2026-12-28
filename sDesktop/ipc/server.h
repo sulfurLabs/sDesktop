@@ -16,6 +16,7 @@ int DesktopIpcInit(void);
 //called from the desktop loop
 // shouldnt be a big performance problem
 void DesktopIpcProcess(wm_t *wm);
+void DesktopIpcReleaseBuffers(wm_t *wm);
 void DesktopIpcUnInit(void);
 
 #endif

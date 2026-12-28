@@ -103,6 +103,11 @@ static int DesktopWindowSetupPool(
     win->shm_width = win->client_width;
     win->shm_height = win->client_height;
     win->shm_stride = win->client_width;
+    win->release_pending = 0;
+    win->release_buffer = -1;
+    win->release_serial = 0;
+    win->commit_serial = 0;
+    win->commit_buffer = -1;
 
     //shm pool = client render source
     if (win->buffer)
@@ -156,6 +161,56 @@ static int DesktopIpcReply(
     if (data && size) memcpy(reply.payload, data, size);
 
     return IpcSend(&reply);
+}
+
+static int DesktopSendBufferRelease(window_t *win)
+{
+    ipc_msg_t msg;
+    ipc_buffer_release_t release;
+
+    if (!win) return 0;
+    if (!win->release_pending) return 0;
+    if (!win->owner[0]) return 0;
+    if (
+        win->release_buffer < 0 ||
+        win->release_buffer >= IPC_WINDOW_BUFFER_COUNT
+    ) return 0;
+
+    memset(&release, 0, sizeof(release));
+    release.id = win->id;
+    release.buffer = (uint32_t)win->release_buffer;
+    release.serial = win->release_serial;
+
+    memset(&msg, 0, sizeof(msg));
+    msg.type = IM_BUFFERRELEASE;
+    msg.size = sizeof(release);
+    msg.id = 0;
+
+    snprintf(msg.to, sizeof(msg.to), "%s", win->owner);
+    memcpy(msg.payload, &release, sizeof(release));
+
+    if (!IpcSend(&msg)) return 0;
+
+    win->release_pending = 0;
+    win->release_buffer = -1;
+    win->release_serial = 0;
+
+    return 1;
+}
+
+void DesktopIpcReleaseBuffers(wm_t *wm)
+{
+    if (!wm) return;
+
+    for (int i = 0; i < wm->count; i++)
+    {
+        window_t *win = wm->windows[i];
+
+        if (!win) continue;
+        if (!win->release_pending) continue;
+
+        DesktopSendBufferRelease(win);
+    }
 }
 
 int DesktopIpcInit(void)
@@ -320,22 +375,16 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                         target &&
                         target->comp &&
                         target->owner[0] &&
-                        strcmp(target->owner, msg.from) == 0
+                        strcmp(target->owner, msg.from) == 0 &&
+                        target->shm_buffers[0] &&
+                        target->shm_buffers[IPC_WINDOW_BUFFER_COUNT - 1] &&
+                        target->shm_width > 0 &&
+                        target->shm_height > 0 &&
+                        target->shm_stride >= target->shm_width &&
+                        target->front_buffer >= 0 &&
+                        target->front_buffer < IPC_WINDOW_BUFFER_COUNT
                     ){
                         valid = 1;
-                        scaled = 0;
-
-                        if (
-                            target->front_buffer >= 0 &&
-                            target->front_buffer < IPC_WINDOW_BUFFER_COUNT &&
-                            target->shm_buffers[target->front_buffer]
-                        ){
-                            if (
-                                target->shm_width != target->client_width ||
-                                target->shm_height != target->client_height ||
-                                target->shm_stride < target->shm_width
-                            ) scaled = 1;
-                        }
 
                         for (i = 0; i < commit_req.count; i++)
                         {
@@ -346,8 +395,8 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                             );
 
                             if (!DesktopDamageRectValid(
-                                target->client_width,
-                                target->client_height,
+                                target->shm_width,
+                                target->shm_height,
                                 &damage_rect
                             )){
                                 valid = 0;
@@ -355,40 +404,106 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                             }
                         }
 
-                        if (valid)
-                        {
-                            if (scaled)
-                            {
-                                //scaled shm content cannot be mapped exactly
-                                CompDamage(
-                                    target->comp,
-                                    target->x + target->client_x,
-                                    target->y + target->client_y,
-                                    target->client_width,
-                                    target->client_height
-                                );
-                            }
-                            else
-                            {
-                                for (i = 0; i < commit_req.count; i++)
-                                {
-                                    memcpy(
-                                        &damage_rect,
-                                        msg.payload + sizeof(commit_req) + (size_t)i * sizeof(damage_rect),
-                                        sizeof(damage_rect)
-                                    );
+                        if (
+                            valid &&
+                            (
+                                commit_req.buffer >=
+                                (uint32_t)IPC_WINDOW_BUFFER_COUNT ||
+                                !target->shm_buffers[commit_req.buffer]
+                            )
+                        ){
+                            valid = 0;
+                        }
 
+                        if (valid && commit_req.serial == 0)
+                        {
+                            valid = 0;
+                        }
+
+                        if (
+                            valid &&
+                            commit_req.serial == target->commit_serial &&
+                            commit_req.buffer == (uint32_t)target->commit_buffer
+                        ){
+                            //duplicate retry of accepted commit
+                            commit_reply.ok = 1;
+                        }
+                        else if (valid)
+                        {
+                            if (
+                                commit_req.buffer ==
+                                (uint32_t)target->front_buffer
+                            ){
+                                valid = 0;
+                            }
+                            else if (target->release_pending)
+                            {
+                                valid = 0;
+                            }
+                            else if (
+                                target->commit_serial == (uint64_t)-1 ||
+                                commit_req.serial !=
+                                target->commit_serial + 1
+                            ){
+                                valid = 0;
+                            }
+
+                            if (valid && commit_req.count == 0)
+                            {
+                                //empty damage list is a no-op
+                                commit_reply.ok = 1;
+                            }
+                            else if (valid)
+                            {
+                                int old_front = target->front_buffer;
+
+                                target->front_buffer = (int)commit_req.buffer;
+                                target->release_pending = 1;
+                                target->release_buffer = old_front;
+                                target->release_serial = commit_req.serial;
+                                target->commit_serial = commit_req.serial;
+                                target->commit_buffer = (int)commit_req.buffer;
+
+                                scaled = 0;
+                                if (
+                                    target->shm_width != target->client_width ||
+                                    target->shm_height != target->client_height ||
+                                    target->shm_stride < target->shm_width
+                                ) scaled = 1;
+
+                                if (scaled)
+                                {
+                                    //scaled shm content cannot be mapped exactly
                                     CompDamage(
                                         target->comp,
-                                        target->x + target->client_x + damage_rect.x,
-                                        target->y + target->client_y + damage_rect.y,
-                                        damage_rect.width,
-                                        damage_rect.height
+                                        target->x + target->client_x,
+                                        target->y + target->client_y,
+                                        target->client_width,
+                                        target->client_height
                                     );
                                 }
-                            }
+                                else
+                                {
+                                    for (i = 0; i < commit_req.count; i++)
+                                    {
+                                        memcpy(
+                                            &damage_rect,
+                                            msg.payload + sizeof(commit_req) + (size_t)i * sizeof(damage_rect),
+                                            sizeof(damage_rect)
+                                        );
 
-                            commit_reply.ok = 1;
+                                        CompDamage(
+                                            target->comp,
+                                            target->x + target->client_x + damage_rect.x,
+                                            target->y + target->client_y + damage_rect.y,
+                                            damage_rect.width,
+                                            damage_rect.height
+                                        );
+                                    }
+                                }
+
+                                commit_reply.ok = 1;
+                            }
                         }
                     }
                 }

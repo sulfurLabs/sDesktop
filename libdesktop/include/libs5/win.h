@@ -35,6 +35,14 @@ typedef struct
 
 typedef struct
 {
+    uint32_t *pixels;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;
+} s5_surface_t;
+
+typedef struct
+{
     int (*CreateWindow)(
         const char *title,
         int x,
@@ -56,6 +64,10 @@ typedef struct
     );
     int (*PollEvent)(
         s5_event_t *event
+    );
+    int (*AcquireSurface)(
+        int window,
+        s5_surface_t *surface
     );
 
 } desktop_api_t;

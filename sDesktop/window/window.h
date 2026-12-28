@@ -52,6 +52,12 @@ typedef struct
     int shm_height;
     int shm_stride;
 
+    int release_pending;
+    int release_buffer;
+    int commit_buffer;
+    uint64_t release_serial;
+    uint64_t commit_serial;
+
     //client area inside the decoration
     // (from Window.content.area)
     int inset_top;

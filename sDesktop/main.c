@@ -358,12 +358,18 @@ int main(void)
                 else
                 {
                     DrawMouse(&comp, &cursor);
-                    CompRun(&comp);
+                    if (CompRun(&comp))
+                    {
+                        DesktopIpcReleaseBuffers(&wm);
+                    }
                 }
             }
             else
             {
-                CompRun(&comp);
+                if (CompRun(&comp))
+                {
+                    DesktopIpcReleaseBuffers(&wm);
+                }
             }
 
             //idle

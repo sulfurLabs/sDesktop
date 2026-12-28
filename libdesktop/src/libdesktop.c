@@ -31,11 +31,24 @@ typedef struct
     int height;
     size_t buffer_size;
     uint32_t *buffers[IPC_WINDOW_BUFFER_COUNT];
+    uint64_t early_release_serial;
+    uint64_t release_serial[IPC_WINDOW_BUFFER_COUNT];
+    uint64_t commit_serial;
+    int front_buffer;
+    int acquired_buffer;
+    int buffer_available[IPC_WINDOW_BUFFER_COUNT];
+    int release_pending[IPC_WINDOW_BUFFER_COUNT];
+    int early_release_valid;
+    int early_release_buffer;
+    int committed_damage_valid;
     int server_destroyed;
     int rollback;
     int close_pending;
     int close_seen;
     s5_rect_t damage[DESKTOP_CLIENT_DAMAGE_MAX];
+    s5_rect_t committed_damage[DESKTOP_CLIENT_DAMAGE_MAX];
+    uint32_t committed_damage_count;
+    uint32_t stride;
     uint32_t damage_count;
 } DesktopClientWindow;
 
@@ -72,6 +85,8 @@ static DesktopClientWindow *DesktopWindowReserve(void)
         DesktopWindows[i].width = width;
         DesktopWindows[i].height = height;
         DesktopWindows[i].damage_count = 0;*/
+        DesktopWindows[i].acquired_buffer = -1;
+        DesktopWindows[i].early_release_buffer = -1;
 
         return &DesktopWindows[i];
     }
@@ -101,13 +116,28 @@ static int DesktopWindowAdd(
     win->shm = *shm;
     win->width = width;
     win->height = height;
+    win->stride = (uint32_t)width;
     win->buffer_size = buffer_size;
+    win->front_buffer = 0;
+    win->acquired_buffer = -1;
+    win->commit_serial = 0;
+    win->early_release_valid = 0;
+    win->early_release_buffer = -1;
+    win->early_release_serial = 0;
+    win->committed_damage_valid = 0;
+    win->committed_damage_count = 0;
+
+    memset(win->committed_damage, 0, sizeof(win->committed_damage));
 
     for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
     {
         win->buffers[i] = (uint32_t *)(
             (uint8_t *)win->shm.address + buffer_size * (size_t)i
         );
+
+        win->buffer_available[i] = i != win->front_buffer;
+        win->release_pending[i] = 0;
+        win->release_serial[i] = 0;
     }
 
     win->server_destroyed = 0;
@@ -154,19 +184,80 @@ static int DesktopWindowEventClose(int window)
     return 1;
 }
 
+static int DesktopWindowEventBufferRelease(const ipc_msg_t *msg)
+{
+    ipc_buffer_release_t release;
+    DesktopClientWindow *win;
+
+    if (!msg) return 0;
+    if (msg->size != (int)sizeof(release)) return 0;
+
+    memcpy(&release, msg->payload, sizeof(release));
+
+    if (release.id <= 0) return 0;
+    if (release.buffer >= (uint32_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (release.serial == 0) return 0;
+
+    win = DesktopWindowFind(release.id);
+    if (!win) return 0;
+    if (win->server_destroyed || win->rollback) return 0;
+
+    if (
+        win->release_pending[release.buffer] &&
+        win->release_serial[release.buffer] == release.serial
+    ){
+        win->release_pending[release.buffer] = 0;
+        win->release_serial[release.buffer] = 0;
+
+        if (release.buffer != (uint32_t)win->front_buffer)
+        {
+            win->buffer_available[release.buffer] = 1;
+        }
+
+        return 1;
+    }
+
+    if (
+        win->acquired_buffer >= 0 &&
+        win->acquired_buffer < IPC_WINDOW_BUFFER_COUNT &&
+        win->commit_serial != (uint64_t)-1 &&
+        release.serial == win->commit_serial + 1 &&
+        release.buffer == (uint32_t)win->front_buffer &&
+        release.buffer != (uint32_t)win->acquired_buffer
+    ){
+        win->early_release_valid = 1;
+        win->early_release_buffer = (int)release.buffer;
+        win->early_release_serial = release.serial;
+
+        return 1;
+    }
+
+    return 0;
+}
+
 static int DesktopHandleAsyncMessage(const ipc_msg_t *msg)
 {
     ipc_window_close_t close_event;
 
     if (!msg) return 0;
-    if (msg->type != IM_WINDOWCLOSE) return 0;
     if (strcmp(msg->from, IPC_DESKTOP_NAME) != 0) return 0;
-    if (msg->size != (int)sizeof(close_event)) return 0;
 
-    memcpy(&close_event, msg->payload, sizeof(close_event));
-    if (close_event.id <= 0) return 0;
+    if (msg->type == IM_WINDOWCLOSE)
+    {
+        if (msg->size != (int)sizeof(close_event)) return 0;
 
-    return DesktopWindowEventClose(close_event.id);
+        memcpy(&close_event, msg->payload, sizeof(close_event));
+        if (close_event.id <= 0) return 0;
+
+        return DesktopWindowEventClose(close_event.id);
+    }
+
+    if (msg->type == IM_BUFFERRELEASE)
+    {
+        return DesktopWindowEventBufferRelease(msg);
+    }
+
+    return 0;
 }
 
 static int DesktopPopEvent(s5_event_t *event)
@@ -485,6 +576,139 @@ static int DesktopDestroyWindow(int window)
     return DesktopWindowCleanup(win);
 }
 
+static int DesktopSyncBuffer(
+    DesktopClientWindow *win,
+    int dst_buffer,
+    int src_buffer
+){
+    const uint32_t *src;
+    uint32_t *dst;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;
+
+    if (!win) return 0;
+    if (dst_buffer < 0 || dst_buffer >= IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (src_buffer < 0 || src_buffer >= IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (dst_buffer == src_buffer) return 0;
+    if (win->width <= 0 || win->height <= 0) return 0;
+
+    src = win->buffers[src_buffer];
+    dst = win->buffers[dst_buffer];
+    if (!src || !dst) return 0;
+
+    width = (uint32_t)win->width;
+    height = (uint32_t)win->height;
+    stride = win->stride;
+    if (stride < width) return 0;
+
+    if (
+        !win->committed_damage_valid ||
+        win->committed_damage_count == 0
+    ){
+        for (uint32_t y = 0; y < height; y++)
+        {
+            memcpy(
+                dst + (size_t)y * stride,
+                src + (size_t)y * stride,
+                (size_t)width * sizeof(uint32_t)
+            );
+        }
+
+        return 1;
+    }
+
+    if (win->committed_damage_count > DESKTOP_CLIENT_DAMAGE_MAX) return 0;
+
+    for (uint32_t i = 0; i < win->committed_damage_count; i++)
+    {
+        const s5_rect_t *rect = &win->committed_damage[i];
+        int64_t x1 = rect->x;
+        int64_t y1 = rect->y;
+        int64_t x2 = x1 + rect->width;
+        int64_t y2 = y1 + rect->height;
+        int copy_w;
+        int copy_h;
+
+        if (x1 < 0) x1 = 0;
+        if (y1 < 0) y1 = 0;
+        if (x2 > (int64_t)width) x2 = (int64_t)width;
+        if (y2 > (int64_t)height) y2 = (int64_t)height;
+        if (x2 <= x1 || y2 <= y1) continue;
+
+        copy_w = (int)(x2 - x1);
+        copy_h = (int)(y2 - y1);
+
+        for (int row = 0; row < copy_h; row++)
+        {
+            size_t offset =
+                (size_t)((int)y1 + row) * stride + (size_t)x1;
+
+            memcpy(
+                dst + offset,
+                src + offset,
+                (size_t)copy_w * sizeof(uint32_t)
+            );
+        }
+    }
+
+    return 1;
+}
+
+static int DesktopAcquireSurface(int window, s5_surface_t *surface)
+{
+    DesktopClientWindow *win;
+    int buffer;
+
+    if (!surface) return -1;
+    memset(surface, 0, sizeof(*surface));
+
+    win = DesktopWindowFind(window);
+    if (!win) return -1;
+    if (win->server_destroyed || win->rollback) return -1;
+    if (win->acquired_buffer != -1) return -1;
+    if (win->width <= 0 || win->height <= 0) return -1;
+    if (win->stride < (uint32_t)win->width) return -1;
+    if (
+        win->front_buffer < 0 ||
+        win->front_buffer >= IPC_WINDOW_BUFFER_COUNT
+    ) return -1;
+
+    buffer = -1;
+    for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
+    {
+        if (i == win->front_buffer) continue;
+        if (!win->buffer_available[i]) continue;
+        if (win->release_pending[i]) continue;
+        if (!win->buffers[i]) continue;
+
+        buffer = i;
+        break;
+    }
+
+    if (buffer < 0) return 0;
+
+    if (
+        !win->buffers[win->front_buffer] ||
+        !DesktopSyncBuffer(win, buffer, win->front_buffer)
+    ){
+        return -1;
+    }
+
+    win->buffer_available[buffer] = 0;
+    win->acquired_buffer = buffer;
+    win->damage_count = 0;
+
+    memset(win->damage, 0, sizeof(win->damage));
+
+    surface->pixels = win->buffers[buffer];
+    surface->width = (uint32_t)win->width;
+    surface->height = (uint32_t)win->height;
+    surface->stride = win->stride;
+
+    return 1;
+}
+
 static int DesktopDamageRectTouches(
     const s5_rect_t *a,
     const s5_rect_t *b
@@ -601,6 +825,10 @@ static int DesktopDamageWindow(
     win = DesktopWindowFind(window);
     if (!win) return 0;
     if (win->server_destroyed || win->rollback) return 0;
+    if (
+        win->acquired_buffer < 0 ||
+        win->acquired_buffer >= IPC_WINDOW_BUFFER_COUNT
+    ) return 0;
 
     if (count == 0) return 1;
     if (!rects) return 0;
@@ -626,19 +854,41 @@ static int DesktopCommitWindow(int window)
     ipc_damage_rect_t rect;
     uint8_t payload[IPC_MAX_PAYLOAD];
     size_t payload_size;
+    uint64_t serial;
     uint32_t i;
+    int acquired;
+    int old_front;
 
     win = DesktopWindowFind(window);
     if (!win) return 0;
     if (win->server_destroyed || win->rollback) return 0;
+
+    acquired = win->acquired_buffer;
+    if (acquired < 0 || acquired >= IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (
+        win->front_buffer < 0 ||
+        win->front_buffer >= IPC_WINDOW_BUFFER_COUNT ||
+        win->front_buffer == acquired
+    ) return 0;
+
     if (win->damage_count == 0) return 1;
     if (win->damage_count > DESKTOP_CLIENT_DAMAGE_MAX) return 0;
+    if (win->commit_serial == (uint64_t)-1) return 0;
+    if (sizeof(req) > (size_t)IPC_MAX_PAYLOAD) return 0;
+    if (
+        win->damage_count >
+        (size_t)((IPC_MAX_PAYLOAD - sizeof(req)) / sizeof(ipc_damage_rect_t))
+    ) return 0;
 
     payload_size = sizeof(req) + (size_t)win->damage_count * sizeof(ipc_damage_rect_t);
     if (payload_size > IPC_MAX_PAYLOAD) return 0;
 
+    serial = win->commit_serial + 1;
+
     memset(&req, 0, sizeof(req));
     req.id = window;
+    req.buffer = (uint32_t)acquired;
+    req.serial = serial;
     req.count = win->damage_count;
 
     memset(payload, 0, sizeof(payload));
@@ -673,6 +923,42 @@ static int DesktopCommitWindow(int window)
     memcpy(&reply, msg.payload, sizeof(reply));
 
     if (!reply.ok) return 0;
+
+    old_front = win->front_buffer;
+
+    win->front_buffer = acquired;
+    win->buffer_available[acquired] = 0;
+    win->release_pending[acquired] = 0;
+    win->release_serial[acquired] = 0;
+
+    if (
+        win->early_release_valid &&
+        win->early_release_buffer == old_front &&
+        win->early_release_serial == serial
+    ){
+        win->buffer_available[old_front] = 1;
+        win->release_pending[old_front] = 0;
+        win->release_serial[old_front] = 0;
+    }
+    else
+    {
+        win->buffer_available[old_front] = 0;
+        win->release_pending[old_front] = 1;
+        win->release_serial[old_front] = serial;
+    }
+
+    win->early_release_valid = 0;
+    win->early_release_buffer = -1;
+    win->early_release_serial = 0;
+    win->commit_serial = serial;
+    win->acquired_buffer = -1;
+
+    win->committed_damage_count = win->damage_count;
+    for (i = 0; i < win->damage_count; i++)
+    {
+        win->committed_damage[i] = win->damage[i];
+    }
+    win->committed_damage_valid = 1;
 
     win->damage_count = 0;
     memset(win->damage, 0, sizeof(win->damage));
@@ -712,5 +998,6 @@ desktop_api_t desktop =
     DesktopDestroyWindow,
     DesktopDamageWindow,
     DesktopCommitWindow,
-    DesktopPollEvent
+    DesktopPollEvent,
+    DesktopAcquireSurface
 };

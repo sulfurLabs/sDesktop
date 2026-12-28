@@ -144,13 +144,13 @@ void CompSetSize(compositor_t *comp, int width, int height)
 }
 
 
-void CompRun(compositor_t *comp)
+int CompRun(compositor_t *comp)
 {
     const comp_damage_ops_t *ops;
     comp_damage_rect_t rects[COMP_DAMAGE_MAX_RECTS];
     int flushed = 1;
 
-    if (!comp) return;
+    if (!comp) return 0;
 
     ops = CompDamageOps(comp->damage.backend);
 
@@ -191,6 +191,8 @@ void CompRun(compositor_t *comp)
 
     //sets the damage to 0
     if (flushed && ops && ops->Reset) ops->Reset(&comp->damage);
+
+    return flushed;
 }
 
 

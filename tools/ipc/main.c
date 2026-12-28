@@ -18,6 +18,9 @@ int main(void)
     int winW = 540;
     int winH = 380;
     int AppWindow;
+    s5_surface_t surface;
+    s5_rect_t damage;
+    uint32_t x, y;
     #define APP_TITLE "s5 ipc test"
 
     printf("ipctest: starting\n");
@@ -49,6 +52,22 @@ int main(void)
     }
 
     printf("ipctest: created window %d with success\n", AppWindow);
+
+    desktop.AcquireSurface(AppWindow, &surface);
+
+    x = surface.width / 2;
+    y = surface.height / 2;
+
+    surface.pixels[y * surface.stride + x] = 0xffffffffu;
+
+    damage.x = x;
+    damage.y = y;
+    damage.width = 1;
+    damage.height = 1;
+
+    desktop.DamageWindow(AppWindow, &damage, 1);
+    desktop.CommitWindow(AppWindow);
+
     printf("ipctest: closing in 3..2..1.. \n");
 
     sleep(3);

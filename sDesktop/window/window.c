@@ -504,6 +504,11 @@ window_t *WindowCreate(int id, int x, int y, int client_width, int client_height
     win->client_height = client_height;
     win->visible = 1;
     win->front_buffer = 0;
+    win->release_pending = 0;
+    win->release_buffer = -1;
+    win->release_serial = 0;
+    win->commit_serial = 0;
+    win->commit_buffer = -1;
 
     snprintf(win->title, sizeof(win->title), "sWindow");
 

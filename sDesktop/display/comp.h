@@ -23,7 +23,7 @@ typedef struct
 
 int CompInit(compositor_t *comp);
 void CompUnInit(compositor_t *comp);
-void CompRun(compositor_t *comp);
+int CompRun(compositor_t *comp);
 
 int CompIsDirty(compositor_t *comp);
 void CompDamage(
