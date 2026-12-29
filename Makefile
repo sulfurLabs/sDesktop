@@ -61,7 +61,7 @@ BMP_DIR := libbmp
 BMP_LIB := $(BMP_DIR)/build/libbmp.a
 BMP_SRCS := $(wildcard $(BMP_DIR)/*.c $(BMP_DIR)/*.h)
 
-all: clean $(LIBC)/build/crt0.o dirs build/sDesktop.elf ipc run
+all: clean $(LIBC)/build/crt0.o dirs build/sDesktop.elf run
 
 fetchDeps:
 	mkdir -p third_party
@@ -167,20 +167,12 @@ clean:
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi
 	@if [ -f libdesktop/Makefile ]; then $(MAKE) -C libdesktop clean; fi
 	@if [ -f libbmp/Makefile ]; then $(MAKE) -C libbmp clean; fi
-	@if [ -f tools/ipc/Makefile ]; then $(MAKE) -C tools/ipc clean; fi
-	@if [ -f tools/shmtest/Makefile ]; then $(MAKE) -C tools/shmtest clean; fi
 
 libdesktop:
 	$(MAKE) -C libdesktop
-
-ipc: libdesktop
-	$(MAKE) -C tools/ipc
-
-shmtest: libdesktop
-	$(MAKE) -C tools/shmtest
 
 installthemeloc:
 	@chmod +x tools/installthemeloc.sh
 	./tools/installthemeloc.sh
 
-.PHONY: all clean install run libdesktop ipc shmtest installthemeloc
+.PHONY: all clean install run libdesktop installthemeloc

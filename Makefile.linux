@@ -61,9 +61,7 @@ OBJS := $(BUILD)/main.o              \
         $(BUILD)/wait/linux/wait.o   \
         $(BUILD)/shm/linux/shm.o
 
-IPCTEST := tools/ipc/build-linux/ipctest
-
-LIBDESKTOP_SRCS := $(LIBDESKTOP_DIR)/src/libdesktop.c \
+LIBDESKTOP_SRCS := $(LIBDESKTOP_DIR)/src/s5.c \
                    sDesktop/ipc/ipc.c                 \
                    sDesktop/ipc/layer.c               \
                    sDesktop/ipc/fileshare.c           \
@@ -71,19 +69,16 @@ LIBDESKTOP_SRCS := $(LIBDESKTOP_DIR)/src/libdesktop.c \
 
 BIN := $(BUILD)/sDesktop-linux
 
-all: $(BIN) $(IPCTEST)
+all: $(BIN)
 
 $(BIN): $(OBJS) $(PUI_LIB) $(PSF_LIB) $(BMP_LIB)
 	$(CC) $(LDFLAGS) $(OBJS) $(PUI_LIB) $(PSF_LIB) $(BMP_LIB) -o $@
 	@echo "linux desktop binary: $@"
 
 $(LIBDESKTOP_LIB): $(LIBDESKTOP_SRCS) $(LIBDESKTOP_DIR)/Makefile.linux \
-                   $(LIBDESKTOP_INC)/libs5/s5_0.1.h                 \
+                   $(LIBDESKTOP_INC)/libs5/s5.h                  \
                    $(LIBDESKTOP_INC)/libs5/win.h
 	$(MAKE) -C $(LIBDESKTOP_DIR) -f Makefile.linux
-
-$(IPCTEST): tools/ipc/main.c tools/ipc/Makefile.linux $(LIBDESKTOP_LIB)
-	$(MAKE) -C tools/ipc -f Makefile.linux
 
 $(PUI_LIB): $(PUI_SRCS) $(PUI_DIR)/Makefile.linux $(PSF_DIR)/psf.h
 	$(MAKE) -C $(PUI_DIR) -f Makefile.linux
@@ -140,13 +135,12 @@ MODS := drivers/input/mouse/psmouse.ko \
 
 # first the badinit starts which loads drivers/modules
 # then badinit starts the desktop and everything should load and work
-$(BUILD)/initramfs.cpio.gz: $(BIN) $(INIT_BIN) $(IPCTEST) $(RES_FILES) $(RES_DIRS)
+$(BUILD)/initramfs.cpio.gz: $(BIN) $(INIT_BIN) $(RES_FILES) $(RES_DIRS)
 	rm -rf $(BUILD)/rootfs
 	@mkdir -p $(BUILD)/rootfs/lib/input
 	@mkdir -p $(BUILD)/rootfs/.config/desktop
 	cp $(BIN) $(BUILD)/rootfs/sDesktop
 	cp $(INIT_BIN) $(BUILD)/rootfs/init
-	cp $(IPCTEST) $(BUILD)/rootfs/ipctest
 	cp $(LIBDESKTOP_LIB) $(BUILD)/rootfs/lib/libdesktop.a
 	cp -R $(RES_DIR)/. $(BUILD)/rootfs/.config/desktop/
 
@@ -180,7 +174,6 @@ run-nodisplay: $(BIN) $(BUILD)/initramfs.cpio.gz
 clean:
 	rm -rf $(BUILD)
 	$(MAKE) -C $(LIBDESKTOP_DIR) -f Makefile.linux clean
-	$(MAKE) -C tools/ipc -f Makefile.linux clean
 	$(MAKE) -C $(PUI_DIR) -f Makefile.linux clean
 	$(MAKE) -C $(PSF_DIR) -f Makefile.linux clean
 	$(MAKE) -C $(BMP_DIR) -f Makefile.linux clean

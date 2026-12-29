@@ -118,7 +118,6 @@ int main(void)
         "/sDesktop",
         0
     };
-    int test_started = 0;
 
     for (;;)
     {
@@ -137,40 +136,6 @@ int main(void)
             put("init: fork failed \n");
             sleep(5);
             continue;
-        }
-
-        //gives desktop 3 seconds till the ipc program starts
-        if (!test_started)
-        {
-            sleep(3);
-
-            pid_t test = fork();
-
-            if (test == 0)
-            {
-                char *test_argv[] =
-                {
-                    "/ipctest",
-                    0
-                };
-
-                execv("/ipctest", test_argv);
-
-                put("init: ipctest exec failed \n");
-                _exit(1);
-            }
-
-            if (test > 0)
-            {
-                test_started = 1;
-
-                int test_status = 0;
-                waitpid(test, &test_status, 0);
-            }
-            else
-            {
-                put("init: ipctest fork failed\n");
-            }
         }
 
         int status = 0;

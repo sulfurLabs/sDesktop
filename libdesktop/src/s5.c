@@ -4,7 +4,7 @@
 // Copyright (c) 2026 sulfurLabs
 //
 // PROJECT: sDesktop
-// FILE: libdesktop.c
+// FILE: s5.c
 //
 
 #include <stdio.h>
@@ -13,8 +13,7 @@
 #include <stdint.h>
 #include <limits.h>
 
-#include <libs5/s5_0.1.h>
-#include <libs5/win.h>
+#include <libs5/s5.h>
 #include "internal/winshm.h"
 
 #include "ipc/ipc.h"

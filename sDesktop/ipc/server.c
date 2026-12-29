@@ -13,8 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libs5/s5_0.1.h>
-#include <libs5/win.h>
+#include <libs5/s5.h>
 
 #include "server.h"
 #include "ipc.h"

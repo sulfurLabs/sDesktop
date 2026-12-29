@@ -22,21 +22,6 @@ typedef struct
     int height;
 } s5_rect_t;
 
-typedef enum
-{
-    S5ER_WINDOWCLOSE,
-    S5ER_WINDOWRESIZE
-} s5_event_type_t;
-
-typedef struct
-{
-    s5_event_type_t type;
-    int window;
-    uint32_t width;
-    uint32_t height;
-    uint64_t serial;
-} s5_event_t;
-
 typedef struct
 {
     uint32_t *pixels;
@@ -45,9 +30,8 @@ typedef struct
     uint32_t stride;
 } s5_surface_t;
 
-typedef struct
 {
-    int (*CreateWindow)(
+    typedef int (*s5_create_window_fn)(
         const char *title,
         int x,
         int y,
@@ -55,25 +39,23 @@ typedef struct
         int height,
         int style
     );
-    int (*DestroyWindow)(
+
+    typedef int (*s5_destroy_window_fn)(
         int window
     );
-    int (*DamageWindow)(
+
+    typedef int (*s5_damage_window_fn)(
         int window,
         const s5_rect_t *rects,
         uint32_t count
     );
-    int (*CommitWindow)(
+
+    typedef int (*s5_commit_window_fn)(
         int window
     );
-    int (*PollEvent)(
-        s5_event_t *event
-    );
-    int (*AcquireSurface)(
+
+    typedef int (*s5_acquire_surface_fn)(
         int window,
         s5_surface_t *surface
     );
-
-} desktop_api_t;
-
-extern desktop_api_t desktop;
+}
