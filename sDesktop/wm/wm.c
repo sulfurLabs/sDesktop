@@ -324,22 +324,24 @@ static void WMBlitWindowClient(
     if (!wm || !win) return;
 
     if (
+        win->active_pool.valid &&
+        win->active_pool.mapped &&
         win->front_buffer >= 0 &&
         win->front_buffer < IPC_WINDOW_BUFFER_COUNT
     ){
-        src = win->shm_buffers[win->front_buffer];
+        src = win->active_pool.buffers[win->front_buffer];
     }
 
     if (
         src &&
-        win->shm_width > 0 &&
-        win->shm_height > 0 &&
-        win->shm_stride >= win->shm_width &&
+        win->active_pool.width > 0 &&
+        win->active_pool.height > 0 &&
+        win->active_pool.stride >= win->active_pool.width &&
         win->front_width > 0 &&
         win->front_height > 0 &&
-        win->front_width <= win->shm_width &&
-        win->front_height <= win->shm_height &&
-        win->shm_stride >= win->front_width
+        win->front_width <= win->active_pool.width &&
+        win->front_height <= win->active_pool.height &&
+        win->active_pool.stride >= win->front_width
     ){
         if (
             win->front_width == win->client_width &&
@@ -348,7 +350,7 @@ static void WMBlitWindowClient(
             WMBlitRect(
                 wm,
                 src,
-                win->shm_stride,
+                win->active_pool.stride,
                 sx,
                 sy,
                 w,
@@ -362,7 +364,7 @@ static void WMBlitWindowClient(
             WMBlitScaledRect(
                 wm,
                 src,
-                win->shm_stride,
+                win->active_pool.stride,
                 win->front_width,
                 win->front_height,
                 win->client_width,

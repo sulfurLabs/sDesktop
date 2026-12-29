@@ -42,6 +42,16 @@ static int WindowLayerRender(
 
     WMCompositeRegion(layers->wm, x, y, w, h);
 
+    for (int i = 0; i < layers->wm->count; i++)
+    {
+        window_t *win = layers->wm->windows[i];
+
+        if (!win) continue;
+        if (!win->retired_pool.valid) continue;
+
+        win->retired_pool.rendered = 1;
+    }
+
     return 1;
 }
 

@@ -26,6 +26,20 @@ struct wm;
 
 typedef struct
 {
+    int valid;
+    int mapped;
+    int rendered;
+    uint64_t generation;
+    shm_handle_t shm;
+    uint32_t *buffers[IPC_WINDOW_BUFFER_COUNT];
+    int width;
+    int height;
+    int stride;
+    size_t buffer_size;
+} window_pool_t;
+
+typedef struct
+{
     int id;
     int x; //(outer win pos)
     int y;
@@ -50,12 +64,10 @@ typedef struct
 
     uint32_t *buffer; //the apps backbuffer, like wayland wl_shm
     int stride;
-    shm_handle_t shm; //client shm buffer
-    uint32_t *shm_buffers[IPC_WINDOW_BUFFER_COUNT]; //client shm pool slots
+    window_pool_t active_pool;
+    window_pool_t pending_pool;
+    window_pool_t retired_pool;
     int front_buffer;
-    int shm_width;
-    int shm_height;
-    int shm_stride;
     int front_width;
     int front_height;
 
@@ -64,6 +76,7 @@ typedef struct
     int commit_buffer;
     uint64_t release_serial;
     uint64_t commit_serial;
+    uint64_t commit_generation;
 
     //client area inside the decoration
     // (from Window.content.area)

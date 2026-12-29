@@ -45,7 +45,10 @@ typedef enum
 
     IM_BUFFERRELEASE = 12,
 
-    IM_WINDOWRESIZE = 13
+    IM_WINDOWRESIZE = 13,
+
+    IM_REGISTERPOOL = 14,
+    IM_REGISTERPOOLREPLY = 15
 } ipc_msg_type_t;
 typedef struct
 {
@@ -111,6 +114,7 @@ typedef struct
     uint32_t width;
     uint32_t height;
     uint64_t configure_serial;
+    uint64_t pool_generation;
 } ipc_commit_window_t;
 typedef struct
 {
@@ -122,7 +126,23 @@ typedef struct
     int id;
     uint32_t buffer;
     uint64_t serial;
+    uint64_t pool_generation;
+    uint32_t whole_pool;
 } ipc_buffer_release_t;
+
+typedef struct
+{
+    int id;
+    uint64_t shm_id;
+    uint64_t pool_generation;
+    uint32_t width;
+    uint32_t height;
+} ipc_register_pool_t;
+
+typedef struct
+{
+    int ok;
+} ipc_register_pool_reply_t;
 
 typedef struct
 {

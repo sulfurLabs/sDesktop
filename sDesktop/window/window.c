@@ -634,13 +634,27 @@ int WindowSetTitle(window_t *win, const char *title)
     return 1;
 }
 
+static void WindowPoolDestroy(window_pool_t *pool)
+{
+    if (!pool) return;
+    if (pool->shm.id == 0 || !pool->shm.mapping || pool->shm.size == 0)
+    {
+        pool->mapped = 0;
+        return;
+    }
+
+    if (ShmUnmap(&pool->shm)) pool->mapped = 0;
+}
+
 void WindowDestroy(window_t *win)
 {
     if (!win) return;
 
     WindowReleaseContext(win);
 
-    ShmUnmap(&win->shm);
+    WindowPoolDestroy(&win->active_pool);
+    WindowPoolDestroy(&win->pending_pool);
+    WindowPoolDestroy(&win->retired_pool);
 
     if (win->deco)
     {
@@ -877,7 +891,10 @@ int WindowResize(window_t *win, int client_width, int client_height)
     if (client_width <= 0 || client_height <= 0) return 0;
     if (!ReadInsets(win, insets)) return 0;
 
-    uses_shm = win->shm_buffers[0] != NULL;
+    uses_shm =
+        win->active_pool.valid &&
+        win->active_pool.buffers[0] != NULL
+    ;
 
     if (
         !CalcOuter(

@@ -7,6 +7,7 @@
 // FILE: server.c
 //
 
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,31 +79,76 @@ static int DesktopWindowPoolSize(
     return 1;
 }
 
+static int DesktopWindowPoolSizes(
+    uint32_t width,
+    uint32_t height,
+    size_t *buffer_size,
+    size_t *pool_size
+){
+    size_t pixels;
+    size_t one;
+    size_t total;
+
+    if (!buffer_size || !pool_size) return 0;
+    if (width == 0 || height == 0) return 0;
+    if (width > (uint32_t)INT_MAX || height > (uint32_t)INT_MAX) return 0;
+
+    if ((size_t)width > ((size_t)-1) / (size_t)height) return 0;
+    pixels = (size_t)width * (size_t)height;
+
+    if (pixels > ((size_t)-1) / sizeof(uint32_t)) return 0;
+    one = pixels * sizeof(uint32_t);
+
+    if (one > ((size_t)-1) / (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    total = one * (size_t)IPC_WINDOW_BUFFER_COUNT;
+
+    if (total == 0) return 0;
+    if ((uint64_t)total > (uint64_t)INT64_MAX) return 0;
+
+    *buffer_size = one;
+    *pool_size = total;
+
+    return 1;
+}
+
 static int DesktopWindowSetupPool(
     window_t *win,
     size_t buffer_size
 ){
     uint8_t *base;
+    window_pool_t *pool;
 
     if (!win) return 0;
-    if (!win->shm.mapping) return 0;
+
+    pool = &win->active_pool;
+
+    if (!pool->shm.mapping) return 0;
     if (buffer_size == 0) return 0;
     if (buffer_size > ((size_t)-1) / (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
-    if (win->shm.size != buffer_size * (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
+    if (pool->shm.size != buffer_size * (size_t)IPC_WINDOW_BUFFER_COUNT) return 0;
 
-    base = (uint8_t *)win->shm.mapping;
+    base = (uint8_t *)pool->shm.mapping;
 
     for (int i = 0; i < IPC_WINDOW_BUFFER_COUNT; i++)
     {
-        win->shm_buffers[i] = (uint32_t *)(
+        pool->buffers[i] = (uint32_t *)(
             base + buffer_size * (size_t)i
         );
     }
 
+    memset(&win->pending_pool, 0, sizeof(win->pending_pool));
+    memset(&win->retired_pool, 0, sizeof(win->retired_pool));
+
+    pool->valid = 1;
+    pool->mapped = 1;
+    pool->rendered = 0;
+    pool->generation = 1;
+    pool->width = win->client_width;
+    pool->height = win->client_height;
+    pool->stride = win->client_width;
+    pool->buffer_size = buffer_size;
+
     win->front_buffer = 0;
-    win->shm_width = win->client_width;
-    win->shm_height = win->client_height;
-    win->shm_stride = win->client_width;
     win->front_width = win->client_width;
     win->front_height = win->client_height;
     win->release_pending = 0;
@@ -110,6 +156,7 @@ static int DesktopWindowSetupPool(
     win->release_serial = 0;
     win->commit_serial = 0;
     win->commit_buffer = -1;
+    win->commit_generation = 0;
 
     //shm pool = client render source
     if (win->buffer)
@@ -173,6 +220,7 @@ static int DesktopSendBufferRelease(window_t *win)
     if (!win) return 0;
     if (!win->release_pending) return 0;
     if (!win->owner[0]) return 0;
+    if (!win->active_pool.valid || win->active_pool.generation == 0) return 0;
     if (
         win->release_buffer < 0 ||
         win->release_buffer >= IPC_WINDOW_BUFFER_COUNT
@@ -182,6 +230,8 @@ static int DesktopSendBufferRelease(window_t *win)
     release.id = win->id;
     release.buffer = (uint32_t)win->release_buffer;
     release.serial = win->release_serial;
+    release.pool_generation = win->active_pool.generation;
+    release.whole_pool = 0;
 
     memset(&msg, 0, sizeof(msg));
     msg.type = IM_BUFFERRELEASE;
@@ -200,6 +250,52 @@ static int DesktopSendBufferRelease(window_t *win)
     return 1;
 }
 
+static int DesktopSendRetiredRelease(window_t *win)
+{
+    ipc_msg_t msg;
+    ipc_buffer_release_t release;
+
+    if (!win) return 0;
+    if (!win->retired_pool.valid) return 0;
+    if (win->retired_pool.mapped) return 0;
+    if (!win->owner[0]) return 0;
+    if (win->retired_pool.generation == 0) return 0;
+
+    memset(&release, 0, sizeof(release));
+    release.id = win->id;
+    release.pool_generation = win->retired_pool.generation;
+    release.whole_pool = 1;
+
+    memset(&msg, 0, sizeof(msg));
+    msg.type = IM_BUFFERRELEASE;
+    msg.size = sizeof(release);
+    msg.id = 0;
+
+    snprintf(msg.to, sizeof(msg.to), "%s", win->owner);
+    memcpy(msg.payload, &release, sizeof(release));
+
+    if (!IpcSend(&msg)) return 0;
+
+    memset(&win->retired_pool, 0, sizeof(win->retired_pool));
+
+    return 1;
+}
+
+static int DesktopRetirePool(window_t *win)
+{
+    if (!win) return 0;
+    if (!win->retired_pool.valid) return 0;
+    if (!win->retired_pool.rendered) return 0;
+
+    if (win->retired_pool.mapped)
+    {
+        if (!ShmUnmap(&win->retired_pool.shm)) return 0;
+        win->retired_pool.mapped = 0;
+    }
+
+    return DesktopSendRetiredRelease(win);
+}
+
 void DesktopIpcReleaseBuffers(wm_t *wm)
 {
     if (!wm) return;
@@ -209,9 +305,10 @@ void DesktopIpcReleaseBuffers(wm_t *wm)
         window_t *win = wm->windows[i];
 
         if (!win) continue;
-        if (!win->release_pending) continue;
+        //if (!win->release_pending) continue;
 
-        DesktopSendBufferRelease(win);
+        if (win->release_pending) DesktopSendBufferRelease(win);
+        if (win->retired_pool.valid) DesktopRetirePool(win);
     }
 }
 
@@ -298,7 +395,12 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
     ipc_destroy_window_reply_t destroy_reply;
     ipc_commit_window_t commit_req;
     ipc_commit_window_reply_t commit_reply;
+    ipc_register_pool_t register_req;
+    ipc_register_pool_reply_t register_reply;
     ipc_damage_rect_t damage_rect;
+    window_pool_t new_pool;
+    window_pool_t *commit_pool;
+    int commit_pending;
     window_t *created = NULL;
     window_t *target = NULL;
     size_t buffer_size;
@@ -370,26 +472,35 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                 {
                     snprintf(created->owner, sizeof(created->owner), "%s", msg.from);
 
-                    if (!ShmMap((shm_id_t)win_req.shm_id, shm_size, &created->shm))
+                    if (!ShmMap(
+                        (shm_id_t)win_req.shm_id,
+                        shm_size,
+                        &created->active_pool.shm
+                    ))
                     {
                         WMDestroyWindow(wm, created);
                         created = NULL;
-                    }
-                    else if (!DesktopWindowSetupPool(created, buffer_size))
-                    {
-                        WMDestroyWindow(wm, created);
-                        created = NULL;
-                    }
-                    else if (WindowSetTitle(created, win_req.title))
-                    {
-                        win_reply.ok = 1;
-                        win_reply.id = created->id;
                     }
                     else
                     {
-                        //dont keep a window which never got its title
-                        WMDestroyWindow(wm, created);
-                        created = NULL;
+                        created->active_pool.mapped = 1;
+
+                        if (!DesktopWindowSetupPool(created, buffer_size))
+                        {
+                            WMDestroyWindow(wm, created);
+                            created = NULL;
+                        }
+                        else if (WindowSetTitle(created, win_req.title))
+                        {
+                            win_reply.ok = 1;
+                            win_reply.id = created->id;
+                        }
+                        else
+                        {
+                            //dont keep a window which never got its title
+                            WMDestroyWindow(wm, created);
+                            created = NULL;
+                        }
                     }
                 }
             }
@@ -404,6 +515,135 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
             //client never got the id so the window is useless
             if (created) WMDestroyWindow(wm, created);
         }
+
+        return;
+    }
+
+    if (msg.type == IM_REGISTERPOOL)
+    {
+        memset(&register_reply, 0, sizeof(register_reply));
+
+        if (msg.size == (int)sizeof(register_req) && wm)
+        {
+            memcpy(&register_req, msg.payload, sizeof(register_req));
+
+            if (
+                register_req.id > 0 &&
+                register_req.shm_id != 0 &&
+                register_req.pool_generation != 0 &&
+                register_req.width > 0 &&
+                register_req.height > 0
+            ){
+                target = WMWindowById(wm, register_req.id);
+
+                if (
+                    target &&
+                    target->comp &&
+                    target->owner[0] &&
+                    strcmp(target->owner, msg.from) == 0 &&
+                    target->active_pool.valid &&
+                    target->active_pool.generation != 0
+                ){
+                    if (target->pending_pool.valid)
+                    {
+                        if (
+                            register_req.pool_generation == target->pending_pool.generation &&
+                            (shm_id_t)register_req.shm_id == target->pending_pool.shm.id &&
+                            register_req.width == (uint32_t)target->pending_pool.width &&
+                            register_req.height == (uint32_t)target->pending_pool.height
+                        ){
+                            register_reply.ok = 1;
+                        }
+                    }
+                    else
+                    {
+                        valid = 1;
+
+                        if (
+                            register_req.pool_generation <=
+                            target->active_pool.generation
+                        ){
+                            valid = 0;
+                        }
+
+                        if (
+                            valid &&
+                            target->retired_pool.valid &&
+                            register_req.pool_generation <= target->retired_pool.generation
+                        ){
+                            valid = 0;
+                        }
+
+                        if (
+                            valid &&
+                            !DesktopWindowPoolSizes(
+                                register_req.width,
+                                register_req.height,
+                                &buffer_size,
+                                &shm_size
+                            )
+                        ){
+                            valid = 0;
+                        }
+
+                        if (valid)
+                        {
+                            memset(&new_pool, 0, sizeof(new_pool));
+
+                            if (!ShmMap(
+                                (shm_id_t)register_req.shm_id,
+                                shm_size,
+                                &new_pool.shm
+                            )){
+                                valid = 0;
+                            }
+                            else if (
+                                new_pool.shm.id != (shm_id_t)register_req.shm_id ||
+                                new_pool.shm.size != shm_size ||
+                                !new_pool.shm.mapping
+                            ){
+                                ShmUnmap(&new_pool.shm);
+                                valid = 0;
+                            }
+
+                            if (valid)
+                            {
+                                uint8_t *base = (uint8_t *)new_pool.shm.mapping;
+
+                                new_pool.valid = 1;
+                                new_pool.mapped = 1;
+                                new_pool.rendered = 0;
+                                new_pool.generation = register_req.pool_generation;
+                                new_pool.buffer_size = buffer_size;
+                                new_pool.width = (int)register_req.width;
+                                new_pool.height = (int)register_req.height;
+                                new_pool.stride = (int)register_req.width;
+
+                                for (
+                                    i = 0;
+                                    i < (uint32_t)IPC_WINDOW_BUFFER_COUNT;
+                                    i++
+                                ){
+                                    new_pool.buffers[i] = (uint32_t *)(
+                                        base + buffer_size * (size_t)i
+                                    );
+                                }
+
+                                target->pending_pool = new_pool;
+                                register_reply.ok = 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        DesktopIpcReply(
+            &msg,
+            IM_REGISTERPOOLREPLY,
+            &register_reply,
+            sizeof(register_reply)
+        );
 
         return;
     }
@@ -429,26 +669,58 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                         target->comp &&
                         target->owner[0] &&
                         strcmp(target->owner, msg.from) == 0 &&
-                        target->shm_buffers[0] &&
-                        target->shm_buffers[IPC_WINDOW_BUFFER_COUNT - 1] &&
-                        target->shm_width > 0 &&
-                        target->shm_height > 0 &&
-                        target->shm_stride >= target->shm_width &&
+                        target->active_pool.valid &&
+                        target->active_pool.mapped &&
+                        target->active_pool.generation != 0 &&
+                        target->active_pool.width > 0 &&
+                        target->active_pool.height > 0 &&
+                        target->active_pool.stride >= target->active_pool.width &&
                         target->front_buffer >= 0 &&
                         target->front_buffer < IPC_WINDOW_BUFFER_COUNT
                     ){
-                        valid = 1;
+                        commit_pool = NULL;
+                        commit_pending = 0;
 
-                        if (commit_req.width == 0 || commit_req.height == 0)
-                        {
+                        if (
+                            commit_req.pool_generation != 0 &&
+                            commit_req.pool_generation == target->active_pool.generation
+                        ){
+                            commit_pool = &target->active_pool;
+                        }
+                        else if (
+                            commit_req.pool_generation != 0 &&
+                            target->pending_pool.valid &&
+                            target->pending_pool.mapped &&
+                            commit_req.pool_generation == target->pending_pool.generation
+                        ){
+                            commit_pool = &target->pending_pool;
+                            commit_pending = 1;
+                        }
+
+                        valid = commit_pool != NULL;
+
+                        if (
+                            valid &&
+                            (
+                                !commit_pool->buffers[0] ||
+                                !commit_pool->buffers[
+                                    IPC_WINDOW_BUFFER_COUNT - 1
+                                ]
+                            )
+                        ){
                             valid = 0;
                         }
 
                         if (
                             valid &&
                             (
-                                commit_req.width > (uint32_t)target->shm_width ||
-                                commit_req.height > (uint32_t)target->shm_height
+                                commit_req.width == 0 ||
+                                commit_req.height == 0 ||
+                                commit_req.width > (uint32_t)commit_pool->width ||
+                                commit_req.height > (uint32_t)commit_pool->height ||
+                                commit_pool->width <= 0 ||
+                                commit_pool->height <= 0 ||
+                                commit_pool->stride < (int)commit_req.width
                             )
                         ){
                             valid = 0;
@@ -485,7 +757,7 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                             (
                                 commit_req.buffer >=
                                 (uint32_t)IPC_WINDOW_BUFFER_COUNT ||
-                                !target->shm_buffers[commit_req.buffer]
+                                !commit_pool->buffers[commit_req.buffer]
                             )
                         ){
                             valid = 0;
@@ -499,14 +771,26 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                         if (
                             valid &&
                             commit_req.serial == target->commit_serial &&
-                            commit_req.buffer == (uint32_t)target->commit_buffer
+                            commit_req.buffer == (uint32_t)target->commit_buffer &&
+                            commit_req.pool_generation == target->commit_generation
                         ){
                             //duplicate retry of accepted commit
                             commit_reply.ok = 1;
                         }
                         else if (valid)
                         {
-                            if (
+                            if (commit_pending)
+                            {
+                                if (target->release_pending)
+                                {
+                                    valid = 0;
+                                }
+                                else if (target->retired_pool.valid)
+                                {
+                                    valid = 0;
+                                }
+                            }
+                            else if (
                                 commit_req.buffer ==
                                 (uint32_t)target->front_buffer
                             ){
@@ -516,10 +800,13 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                             {
                                 valid = 0;
                             }
-                            else if (
-                                target->commit_serial == (uint64_t)-1 ||
-                                commit_req.serial !=
-                                target->commit_serial + 1
+
+                            if (
+                                valid &&
+                                (
+                                    target->commit_serial == (uint64_t)-1 ||
+                                    commit_req.serial != target->commit_serial + 1
+                                )
                             ){
                                 valid = 0;
                             }
@@ -527,6 +814,43 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                             if (valid && commit_req.count == 0)
                             {
                                 //empty damage list is a no-op
+                                commit_reply.ok = 1;
+                            }
+                            else if (valid && commit_pending)
+                            {
+                                target->retired_pool = target->active_pool;
+                                target->retired_pool.valid = 1;
+                                target->retired_pool.mapped = 1;
+                                target->retired_pool.rendered = 0;
+
+                                target->active_pool = target->pending_pool;
+                                target->active_pool.rendered = 0;
+
+                                memset(
+                                    &target->pending_pool,
+                                    0,
+                                    sizeof(target->pending_pool)
+                                );
+
+                                target->front_buffer = (int)commit_req.buffer;
+                                target->front_width = (int)commit_req.width;
+                                target->front_height = (int)commit_req.height;
+                                target->release_pending = 0;
+                                target->release_buffer = -1;
+                                target->release_serial = 0;
+                                target->commit_serial = commit_req.serial;
+                                target->commit_buffer = (int)commit_req.buffer;
+                                target->commit_generation = commit_req.pool_generation;
+
+                                //generation switch always needs a full redraw
+                                CompDamage(
+                                    target->comp,
+                                    target->x + target->client_x,
+                                    target->y + target->client_y,
+                                    target->client_width,
+                                    target->client_height
+                                );
+
                                 commit_reply.ok = 1;
                             }
                             else if (valid)
@@ -541,12 +865,13 @@ static void DesktopIpcHandleMessage(wm_t *wm, ipc_msg_t msg)
                                 target->release_serial = commit_req.serial;
                                 target->commit_serial = commit_req.serial;
                                 target->commit_buffer = (int)commit_req.buffer;
+                                target->commit_generation = commit_req.pool_generation;
 
                                 scaled = 0;
                                 if (
                                     target->front_width != target->client_width ||
                                     target->front_height != target->client_height ||
-                                    target->shm_stride < target->front_width
+                                    commit_pool->stride < target->front_width
                                 ) scaled = 1;
 
                                 if (scaled)
