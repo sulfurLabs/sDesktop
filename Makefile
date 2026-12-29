@@ -11,6 +11,9 @@ CC   := x86_64-elf-gcc
 LD   := x86_64-elf-ld
 LIBC ?= third_party/libc
 
+S5_MAKE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+include $(S5_MAKE_DIR)sdesktop.conf
+
 OS_PATH     ?= ~/dev/osdev/sulfurLabs/sulfurOS/
 OS_DSK_PATH ?= $(OS_PATH)dsk/
 ROOTFS_PATH ?= $(OS_DSK_PATH)rdh/user_id/applications/
@@ -106,7 +109,8 @@ build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI
 
 	@rm -f $(ROOTFS_PATH)/sDesktop.elf
 	@cp build/sDesktop.elf $(ROOTFS_PATH)sDesktop.elf
-	@cp build/sDesktop.cpio $(OS_DSK_PATH)rdh/user_id/extend/sDesktop.cpio
+	@cp build/$(S5_ARCHIVE_DCONFIG) $(OS_DSK_PATH)rdh/user_id/extend/$(S5_ARCHIVE_DCONFIG)
+	@cp build/$(S5_ARCHIVE_PCHECK) $(OS_DSK_PATH)rdh/user_id/extend/$(S5_ARCHIVE_PCHECK)
 
 
 build/main.o:                     sDesktop/main.c                 ; $(CC) $(CFLAGS) -I$(PUI_PARSER)/libinclude -c $< -o $@
@@ -159,9 +163,11 @@ clean:
 		build/wait/sulfur/*.o \
 		build/shm/sulfur/*.o \
 		build/sDesktop.elf \
-		build/sDesktop.cpio
+		build/$(S5_ARCHIVE_DCONFIG) \
+		build/$(S5_ARCHIVE_PCHECK)
 	rm -f \
-		$(OS_DSK_PATH)rdh/user_id/extend/sDesktop.cpio \
+		$(OS_DSK_PATH)rdh/user_id/extend/$(S5_ARCHIVE_DCONFIG) \
+		$(OS_DSK_PATH)rdh/user_id/extend/$(S5_ARCHIVE_PCHECK) \
 		$(ROOTFS_PATH)sDesktop.elf
 
 	@if [ -d "$(LIBC)" ]; then $(MAKE) -C $(LIBC) clean; fi

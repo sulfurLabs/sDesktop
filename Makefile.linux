@@ -8,6 +8,10 @@
 #
 
 CC := gcc
+
+S5_MAKE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+include $(S5_MAKE_DIR)sdesktop.conf
+
 CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ -Ithird_party \
           -IpyritUI/libinclude -Ilibpsf -Ilibdesktop/include
 
@@ -28,9 +32,10 @@ PUI_SRCS := $(shell find $(PUI_DIR)/src $(PUI_DIR)/libinclude -type f \( -name '
 PSF_SRCS := $(wildcard $(PSF_DIR)/*.c $(PSF_DIR)/*.h)
 BMP_SRCS := $(wildcard $(BMP_DIR)/*.c $(BMP_DIR)/*.h)
 
-RES_DIR := resources
-RES_FILES := $(shell find $(RES_DIR) -type f)
-RES_DIRS := $(shell find $(RES_DIR) -type d)
+DCONFIG_FILES := $(shell find $(S5_RESOURCE_DCONFIG) -type f)
+DCONFIG_DIRS := $(shell find $(S5_RESOURCE_DCONFIG) -type d)
+PCHECK_FILES := $(shell find $(S5_RESOURCE_PCHECK) -type f)
+PCHECK_DIRS := $(shell find $(S5_RESOURCE_PCHECK) -type d)
 
 LIBDESKTOP_DIR := libdesktop
 LIBDESKTOP_INC := $(LIBDESKTOP_DIR)/include
@@ -135,14 +140,16 @@ MODS := drivers/input/mouse/psmouse.ko \
 
 # first the badinit starts which loads drivers/modules
 # then badinit starts the desktop and everything should load and work
-$(BUILD)/initramfs.cpio.gz: $(BIN) $(INIT_BIN) $(RES_FILES) $(RES_DIRS)
+$(BUILD)/initramfs.cpio.gz: $(BIN) $(INIT_BIN) $(DCONFIG_FILES) $(DCONFIG_DIRS) $(PCHECK_FILES) $(PCHECK_DIRS)
 	rm -rf $(BUILD)/rootfs
 	@mkdir -p $(BUILD)/rootfs/lib/input
 	@mkdir -p $(BUILD)/rootfs/.config/desktop
+	@mkdir -p $(BUILD)/rootfs/system
 	cp $(BIN) $(BUILD)/rootfs/sDesktop
 	cp $(INIT_BIN) $(BUILD)/rootfs/init
 	cp $(LIBDESKTOP_LIB) $(BUILD)/rootfs/lib/libdesktop.a
-	cp -R $(RES_DIR)/. $(BUILD)/rootfs/.config/desktop/
+	cp -R $(S5_RESOURCE_DCONFIG)/. $(BUILD)/rootfs/.config/desktop/
+	cp -R $(S5_RESOURCE_PCHECK)/. $(BUILD)/rootfs/system/
 
 	@for m in $(MODS); do \
 		zstd -d -c $(KMOD)/$$m.zst > $(BUILD)/rootfs/lib/input/$$(basename $$m) 2>/dev/null \

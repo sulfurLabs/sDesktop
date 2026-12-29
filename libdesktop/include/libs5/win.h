@@ -30,32 +30,33 @@ typedef struct
     uint32_t stride;
 } s5_surface_t;
 
-{
-    typedef int (*s5_create_window_fn)(
-        const char *title,
-        int x,
-        int y,
-        int width,
-        int height,
-        int style
-    );
+// ---------------
+typedef int (*s5_create_window_fn)(
+    const char *title,
+    int x,
+    int y,
+    int width,
+    int height,
+    int style
+);
 
-    typedef int (*s5_destroy_window_fn)(
-        int window
-    );
+typedef int (*s5_destroy_window_fn)(
+    int window
+);
 
-    typedef int (*s5_damage_window_fn)(
-        int window,
-        const s5_rect_t *rects,
-        uint32_t count
-    );
+typedef int (*s5_damage_window_fn)(
+    int window,
+    const s5_rect_t *rects,
+    uint32_t count
+);
 
-    typedef int (*s5_commit_window_fn)(
-        int window
-    );
+typedef int (*s5_commit_window_fn)(
+    int window
+);
 
-    typedef int (*s5_acquire_surface_fn)(
-        int window,
-        s5_surface_t *surface
-    );
-}
+typedef int (*s5_acquire_surface_fn)(
+    int window,
+    s5_surface_t *surface
+);
+
+// ---------------
