@@ -34,6 +34,11 @@
 #define PUI_ARGS_VALUES  0 //resolved to pui_Value first
 #define PUI_ARGS_AST     1 //handler gets the original ast
 
+//loader directives
+#define PUI_CMD_ROLE_NONE    0
+#define PUI_CMD_ROLE_INCLUDE 1
+#define PUI_CMD_ROLE_IMPORT  2
+
 //style properties r bit flags
 #define PUI_STYLE_WIDTH    (1u << 0)
 #define PUI_STYLE_HEIGHT   (1u << 1)
@@ -83,6 +88,7 @@ typedef struct
     unsigned int styles; //element support
     unsigned int caps; //other flags
     int directive; //requires @
+    int role; //loader directive role
 } pui_Cmd;
 
 struct pui_Call

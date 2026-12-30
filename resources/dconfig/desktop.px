@@ -1,6 +1,6 @@
-//Import <pcheck.px>
-@Import "window.px"
-@Import "config.px"
+@Import std
+@Include "window.px"
+@Include "config.px"
 
 //the whole screen is one context, the desktop registered it, the
 //taskbar lives here at the bottom edge

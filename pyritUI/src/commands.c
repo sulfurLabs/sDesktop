@@ -63,8 +63,8 @@ static const pui_Cmd builtins[] =
     { "OnHover",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnHover,    NULL, PUI_ARGS_AST },
     { "OnClick",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnClick,    NULL, PUI_ARGS_AST },
 
-    { "Import",    PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL, .directive = 1 },
-    { "Include",   PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL, .directive = 1 },
+    { "Import",    PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL, .directive = 1, .role = PUI_CMD_ROLE_IMPORT },
+    { "Include",   PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL, .directive = 1, .role = PUI_CMD_ROLE_INCLUDE },
 
     //resolved as values
     { "Array",     PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
@@ -77,6 +77,7 @@ static const pui_Cmd builtins[] =
 
 static pui_Cmd registry[PUI_FUNCTIONS_MAX];
 static int registryCount;
+static int registryReady;
 
 //styles every element can use
 #define PUI_STYLE_BOX   ( \
@@ -139,6 +140,7 @@ static void ApplyElementInfo(pui_Cmd *cmd)
 
 int pui_Init(void)
 {
+    registryReady = 0;
     registryCount = 0;
     memset(registry, 0, sizeof(registry));
 
@@ -154,12 +156,15 @@ int pui_Init(void)
         ApplyElementInfo(&registry[i]);
     }
 
+    registryReady = 1;
+
     return 1;
 }
 
 pui_Cmd *pui_Find(const char *name)
 {
     if (!name) return NULL;
+    if (!registryReady && !pui_Init()) return NULL;
 
     for (int i = 0; i < registryCount; i++)
     {

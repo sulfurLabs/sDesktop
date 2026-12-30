@@ -1,5 +1,6 @@
-@Import "config.px"
-@Import "winicons.px"
+@Import std
+@Include "config.px"
+@Include "winicons.px"
 
 @SetContext(Window)
 {

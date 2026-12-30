@@ -1,4 +1,4 @@
-@Import "config.px"
+@Include "config.px"
 
 @Define T 0x00000000
 @Define B 0xFF101010

@@ -1,5 +1,5 @@
 //test for nested/arguments
-@Import "config.px"
+@Include "config.px"
 
 @SetContext(Overlay1)
 {

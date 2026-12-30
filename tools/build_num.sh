@@ -54,8 +54,6 @@ echo "[BUILDGEN] build = $BUILD"
 
 # write header
 cat > "$OUT_FILE" <<EOF
-@SetImp "std"
-
 @Include "pcheck.px"
 @Include "components.px"
 

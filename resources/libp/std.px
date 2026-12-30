@@ -1,9 +1,7 @@
-@SetImp "std"
-
 @Include "pcheck.px"
 @Include "components.px"
 
 @Define sDver "0.1.0" //normal version number
 @Define sDverb "0-1" //build styled version
-@Define sDbuild "26DR.0-1.14"
+@Define sDbuild "26DR.0-1.19"
 

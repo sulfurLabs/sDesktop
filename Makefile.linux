@@ -145,12 +145,12 @@ $(BUILD)/initramfs.cpio.gz: $(BIN) $(INIT_BIN) $(DCONFIG_FILES) $(DCONFIG_DIRS) 
 	rm -rf $(BUILD)/rootfs
 	@mkdir -p $(BUILD)/rootfs/lib/input
 	@mkdir -p $(BUILD)/rootfs/.config/desktop
-	@mkdir -p $(BUILD)/rootfs/usr/share/sdesktop
+	@mkdir -p $(BUILD)/rootfs$(PUI_SYSTEM_RESOURCE_DIR)/libp
 	cp $(BIN) $(BUILD)/rootfs/sDesktop
 	cp $(INIT_BIN) $(BUILD)/rootfs/init
 	cp $(LIBDESKTOP_LIB) $(BUILD)/rootfs/lib/libdesktop.a
 	cp -R $(S5_RESOURCE_DCONFIG)/. $(BUILD)/rootfs/.config/desktop/
-	cp -R $(S5_RESOURCE_PCHECK)/. $(BUILD)/rootfs/usr/share/sdesktop/
+	cp -R $(S5_RESOURCE_PCHECK)/. $(BUILD)/rootfs$(PUI_SYSTEM_RESOURCE_DIR)/libp/
 
 	@for m in $(MODS); do \
 		zstd -d -c $(KMOD)/$$m.zst > $(BUILD)/rootfs/lib/input/$$(basename $$m) 2>/dev/null \

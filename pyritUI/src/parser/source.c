@@ -13,6 +13,11 @@
 
 #include "source.h"
 #include "parse.h"
+#include "../commands.h"
+
+#define PUI_SOURCE_RELATIVE 0
+#define PUI_SOURCE_SYSTEM   1
+#define PUI_SOURCE_PACKAGE  2
 
 static pui_Document *current;
 static char rootFile[PUI_PATH_MAX];
@@ -202,6 +207,47 @@ static int ResolveSystemPath(const char *spec, char *out, int max)
     return NormalizePath(joined, out, max);
 }
 
+static int ValidPackageName(const char *name)
+{
+    size_t len;
+
+    if (!name || !name[0]) return 0;
+
+    len = strlen(name);
+    if (len >= PUI_NAME_MAX) return 0;
+    if (name[0] >= '0' && name[0] <= '9') return 0;
+    if (!pui_IsNameText(name)) return 0;
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
+
+    return 1;
+}
+
+static int ResolvePackagePath(const char *name, char *out, int max)
+{
+    char spec[PUI_PATH_MAX];
+    int n;
+
+    if (!ValidPackageName(name)) return 0;
+
+    n = snprintf(spec, sizeof(spec), "libp/%s.px", name);
+    if (n < 0 || n >= (int)sizeof(spec)) return -1;
+
+    return ResolveSystemPath(spec, out, max);
+}
+
+static int DirectiveRole(const pui_Ast *ast)
+{
+    pui_Cmd *cmd;
+
+    if (!ast || ast->kind != PUI_AST_CALL) return PUI_CMD_ROLE_NONE;
+    if (!ast->directive) return PUI_CMD_ROLE_NONE;
+
+    cmd = pui_Find(ast->text);
+    if (!cmd) return PUI_CMD_ROLE_NONE;
+
+    return cmd->role;
+}
+
 static int LoadText(const char *path, char **out)
 {
     FILE *f = fopen(path, "rb");
@@ -270,7 +316,8 @@ static pui_Source *SourceLoad(
 
     if (!doc || !spec || !spec[0]) return NULL;
 
-    if (system) ok = ResolveSystemPath(spec, target, PUI_PATH_MAX);
+    if (system == PUI_SOURCE_PACKAGE) ok = ResolvePackagePath(spec, target, PUI_PATH_MAX);
+    else if (system == PUI_SOURCE_SYSTEM) ok = ResolveSystemPath(spec, target, PUI_PATH_MAX);
     else ok = ResolvePath(baseFile, spec, target, PUI_PATH_MAX);
 
     if (ok <= 0)
@@ -380,14 +427,6 @@ static int ListAdd(pui_Ast ***list, int *count, pui_Ast *ast)
     return 1;
 }
 
-static int IsImport(const pui_Ast *ast)
-{
-    if (!ast || ast->kind != PUI_AST_CALL) return 0;
-    if (!ast->directive) return 0;
-
-    return !strcmp(ast->text, "Include");
-}
-
 static int ImportSpec(const pui_Ast *ast, const char **spec, int *system)
 {
     const pui_Ast *arg;
@@ -408,12 +447,29 @@ static int ImportSpec(const pui_Ast *ast, const char **spec, int *system)
     if (arg->kind == PUI_AST_ANGLE)
     {
         *spec = arg->text;
-        *system = 1;
+        *system = PUI_SOURCE_SYSTEM;
 
         return 1;
     }
 
     return 0;
+}
+
+static int PackageSpec(const pui_Ast *ast, const char **spec)
+{
+    const pui_Ast *arg;
+
+    *spec = NULL;
+
+    if (!ast || ast->argCount != 1 || ast->blockCount > 0) return 0;
+
+    arg = ast->args[0];
+
+    if (arg->kind != PUI_AST_ATOM || !arg->text || !arg->text[0]) return 0;
+
+    *spec = arg->text;
+
+    return 1;
 }
 
 static int ExpandList(
@@ -430,6 +486,7 @@ static int ExpandList(
 static int ExpandImports(
     pui_Document *doc,
     pui_Ast *ast,
+    int role,
     int depth,
     pui_Source **chain,
     int chainCount,
@@ -438,11 +495,29 @@ static int ExpandImports(
 ){
     const char *spec;
     int system;
+    int package;
     pui_Source *source;
     int isNew;
     int childDepth;
 
-    if (!ImportSpec(ast, &spec, &system) || !spec || !spec[0])
+    package = role == PUI_CMD_ROLE_IMPORT;
+
+    if (package)
+    {
+        if (!PackageSpec(ast, &spec) || !ValidPackageName(spec))
+        {
+            printf(
+                "pui: %s:%d: Import needs a valid unquoted package name\n",
+                ast->file ? ast->file : "",
+                ast->line
+            );
+
+            return 0;
+        }
+
+        system = PUI_SOURCE_PACKAGE;
+    }
+    else if (!ImportSpec(ast, &spec, &system) || !spec || !spec[0])
     {
         printf(
             "pui: %s:%d: Include needs a quoted or <...> file\n",
@@ -475,13 +550,13 @@ static int ExpandImports(
     if (source->active)
     {
         printf(
-            "pui: %s:%d: circular include '%s'\n",
+            "pui: %s:%d: circular dependency '%s'\n",
             ast->file ? ast->file : "",
             ast->line,
             source->path
         );
 
-        printf("pui: include chain:");
+        printf("pui: dependency chain:");
 
         for (int i = 0; i < chainCount; i++)
         {
@@ -551,17 +626,21 @@ static int ExpandList(
     for (int i = 0; i < count; i++)
     {
         pui_Ast *ast = list[i];
+        int role;
 
         if (!ast) continue;
 
         //takes ownership fro mthe source list
         list[i] = NULL;
 
-        if (IsImport(ast))
+        role = DirectiveRole(ast);
+
+        if (role == PUI_CMD_ROLE_INCLUDE || role == PUI_CMD_ROLE_IMPORT)
         {
             int ok = ExpandImports(
                 doc,
                 ast,
+                role,
                 depth,
                 chain,
                 chainCount,
@@ -634,7 +713,7 @@ pui_Document *pui_DocumentLoadFile(const char *path)
     doc = calloc(1, sizeof(pui_Document));
     if (!doc) return NULL;
 
-    root = SourceLoad(doc, NULL, path, 0, &isNew);
+    root = SourceLoad(doc, NULL, path, PUI_SOURCE_RELATIVE, &isNew);
 
     if (!root)
     {
