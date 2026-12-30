@@ -14,9 +14,15 @@ LD     := x86_64-elf-ld
 
 LIBC   ?= ../third_party/libc
 
+S5_MAKE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+include $(S5_MAKE_DIR)../sdesktop.conf
+
+PUI_SYSTEM_RESOURCE_DIR ?= $(S5_SYSTEM_RESOURCE_SULFUROS)
+
 CFLAGS := -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
           -fno-PIE -fno-pic -m64 -march=x86-64 -mno-sse -mno-sse2    \
           -mno-mmx -mno-red-zone -Wall -Wextra -std=gnu11            \
+          -DPUI_SYSTEM_RESOURCE_DIR=\"$(PUI_SYSTEM_RESOURCE_DIR)\"   \
           -I$(LIBC)/include -Ilibinclude -Isrc -I../libpsf -I../libbmp
 
 PARSER_SRCS := src/parser/parse.c       \

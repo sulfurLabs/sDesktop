@@ -186,6 +186,72 @@ static int ScanString(pui_Lexer *lx, pui_Token *tok, int line, int column)
     return 1;
 }
 
+static int ScanAnglePath(pui_Lexer *lx, pui_Token *tok, int line, int column)
+{
+    int used = 0;
+
+    Advance(lx); //opening <
+
+    for (;;)
+    {
+        int c = At(lx, 0);
+
+        if (c < 0 || c == '\n')
+        {
+            tok->type = PUI_TOK_ERROR;
+            tok->text = "include path not ended";
+            tok->len = 0;
+            tok->line = line;
+            tok->column = column;
+
+            return 0;
+        }
+
+        if (c == '>')
+        {
+            Advance(lx);
+            break;
+        }
+
+        if (!GrowStr(lx, used))
+        {
+            tok->type = PUI_TOK_ERROR;
+            tok->text = "no memory for an include path";
+            tok->len = 0;
+            tok->line = line;
+            tok->column = column;
+            lx->failed = 1;
+
+            return 0;
+        }
+
+        lx->strbuf[used++] = (char)c;
+        Advance(lx);
+    }
+
+    if (!GrowStr(lx, used))
+    {
+        tok->type = PUI_TOK_ERROR;
+        tok->text = "no memory for an include path";
+        tok->len = 0;
+        tok->line = line;
+        tok->column = column;
+        lx->failed = 1;
+
+        return 0;
+    }
+
+    lx->strbuf[used] = '\0';
+
+    tok->type = PUI_TOK_ANGLE;
+    tok->text = lx->strbuf;
+    tok->len = used;
+    tok->line = line;
+    tok->column = column;
+
+    return 1;
+}
+
 static int IsCommentStart(const pui_Lexer *lx)
 {
     int a = At(lx, 0);
@@ -214,6 +280,7 @@ int pui_LexerNext(pui_Lexer *lx, pui_Token *tok)
         }
         if (c == '\n')
         {
+            lx->directivePending = 0;
             TokenAt(tok, PUI_TOK_NEWLINE, lx->line, lx->column);
             Advance(lx);
 
@@ -249,6 +316,18 @@ int pui_LexerNext(pui_Lexer *lx, pui_Token *tok)
 
         int line = lx->line;
         int column = lx->column;
+
+        if (lx->directivePending)
+        {
+            if (c == '<')
+            {
+                lx->directivePending = 0;
+                ScanAnglePath(lx, tok, line, column);
+
+                return 1;
+            }
+            if (c != '(') lx->directivePending = 0;
+        }
 
         if (c == '(')
         {
@@ -325,6 +404,7 @@ int pui_LexerNext(pui_Lexer *lx, pui_Token *tok)
             tok->len = lx->pos - start;
             tok->line = line;
             tok->column = column;
+            lx->directivePending = 1;
 
             return 1;
         }

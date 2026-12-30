@@ -53,18 +53,18 @@ static const pui_Cmd builtins[] =
     { "icon",      PUI_CMD_PROPERTY, PUI_BLOCK_NONE, pui_Quiet,    NULL },
 
     //values/defines
-    { "Define",  PUI_CMD_DEFINE,  PUI_BLOCK_NONE, pui_Define, NULL },
+    { "Define",  PUI_CMD_DEFINE,  PUI_BLOCK_NONE, pui_Define, NULL, .directive = 1 },
     { "Bind",    PUI_CMD_VALUE,   PUI_BLOCK_NONE, pui_Bind,   NULL },
     { "GetArg",  PUI_CMD_VALUE,   PUI_BLOCK_NONE, pui_Bind,   NULL },
-    { "SetArg",  PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_SetArg, NULL },
+    { "SetArg",  PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_SetArg, NULL, .directive = 1 },
 
     { "Toggle",     PUI_CMD_CONTROL, PUI_BLOCK_NONE,   pui_Toggle,     NULL, PUI_ARGS_AST },
-    { "SetContext", PUI_CMD_CONTROL, PUI_BLOCK_SCOPE,  pui_SetContext, NULL },
+    { "SetContext", PUI_CMD_CONTROL, PUI_BLOCK_SCOPE,  pui_SetContext, NULL, .directive = 1 },
     { "OnHover",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnHover,    NULL, PUI_ARGS_AST },
     { "OnClick",    PUI_CMD_CONTROL, PUI_BLOCK_RETAIN, pui_OnClick,    NULL, PUI_ARGS_AST },
 
-    { "Import",    PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL },
-    { "Include",   PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL },
+    { "Import",    PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL, .directive = 1 },
+    { "Include",   PUI_CMD_CONTROL, PUI_BLOCK_NONE, pui_Noop, NULL, .directive = 1 },
 
     //resolved as values
     { "Array",     PUI_CMD_VALUE, PUI_BLOCK_NONE, pui_Quiet, NULL },
@@ -389,19 +389,6 @@ static void FreeCall(pui_Call *call)
     if (call->hasResult) pui_ValueFree(&call->result);
 }
 
-static int IsDirectiveName(const char *name)
-{
-    if (!name) return 0;
-
-    return
-        !strcmp(name, "Define") ||
-        !strcmp(name, "SetArg") ||
-        !strcmp(name, "SetContext") ||
-        !strcmp(name, "Import") ||
-        !strcmp(name, "Include")
-    ;
-}
-
 int pui_Dispatch(
     pui_ExecContext *exec,
     const pui_Ast *ast,
@@ -446,7 +433,7 @@ int pui_Dispatch(
         return 0;
     }
 
-    if (ast->directive && !IsDirectiveName(cmd->name))
+    if (ast->directive && !cmd->directive)
     {
         printf(
             "pui: %s:%d: '@%s' is not a directive\n",
@@ -457,7 +444,7 @@ int pui_Dispatch(
 
         return 0;
     }
-    if (!ast->directive && IsDirectiveName(cmd->name))
+    if (!ast->directive && cmd->directive)
     {
         printf(
             "pui: %s:%d: directive '%s' needs '@'\n",

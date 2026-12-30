@@ -229,6 +229,23 @@ static pui_Ast *ParseExpr(pui_Parser *p, int depth)
     }
 }
 
+static pui_Ast *ParseAngleArg(pui_Parser *p)
+{
+    int line = p->tok.line;
+    int column = p->tok.column;
+    char *text = TokText(&p->tok);
+    pui_Ast *ast;
+
+    if (!text) return NULL;
+
+    ast = pui_AstNew(PUI_AST_ANGLE, text, p->file, line, column);
+
+    free(text);
+    PNext(p);
+
+    return ast;
+}
+
 static pui_Ast *ParseStatement(pui_Parser *p)
 {
     int line = p->tok.line;
@@ -306,7 +323,10 @@ static pui_Ast *ParseStatement(pui_Parser *p)
                 }
 
                 //blocks dont use the nested arg limit
-                pui_Ast *arg = ParseExpr(p, 1);
+                pui_Ast *arg;
+
+                if (p->tok.type == PUI_TOK_ANGLE) arg = ParseAngleArg(p);
+                else arg = ParseExpr(p, 1);
 
                 if (!arg)
                 {
@@ -337,7 +357,10 @@ static pui_Ast *ParseStatement(pui_Parser *p)
                 p->tok.type != PUI_TOK_COMMA &&
                 p->tok.type != PUI_TOK_SEMI
             ){
-                pui_Ast *arg = ParseExpr(p, 1);
+                pui_Ast *arg;
+
+                if (p->tok.type == PUI_TOK_ANGLE) arg = ParseAngleArg(p);
+                else arg = ParseExpr(p, 1);
 
                 if (!arg)
                 {

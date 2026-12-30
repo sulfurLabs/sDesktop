@@ -11,7 +11,13 @@ CC     := gcc
 AR     := ar
 RANLIB := ranlib
 
+S5_MAKE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+include $(S5_MAKE_DIR)../sdesktop.conf
+
+PUI_SYSTEM_RESOURCE_DIR ?= $(S5_SYSTEM_RESOURCE_LINUX)
+
 CFLAGS := -Wall -Wextra -O2 -g -std=gnu11 -D__linux__ \
+          -DPUI_SYSTEM_RESOURCE_DIR=\"$(PUI_SYSTEM_RESOURCE_DIR)\" \
           -Ilibinclude -Isrc -I../libpsf -I../libbmp
 
 BUILD := build-linux

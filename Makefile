@@ -55,6 +55,7 @@ OBJS := build/main.o \
 PUI_PARSER := pyritUI
 PUI_PARSER_LIB := $(PUI_PARSER)/build/libpui-parser.a
 PUI_SRCS := $(shell find $(PUI_PARSER)/src $(PUI_PARSER)/libinclude -type f \( -name '*.c' -o -name '*.h' \))
+PUI_SYSTEM_RESOURCE_DIR ?= $(S5_SYSTEM_RESOURCE_SULFUROS)
 
 PSF_DIR := libpsf
 PSF_LIB := $(PSF_DIR)/build/psf.a
@@ -141,7 +142,7 @@ build/wait/sulfur/wait.o:         sDesktop/wait/sulfur/wait.c     ; $(CC) $(CFLA
 build/shm/sulfur/shm.o:           sDesktop/shm/sulfur/shm.c       ; $(CC) $(CFLAGS) -c $< -o $@
 
 $(PUI_PARSER_LIB): $(PUI_SRCS) $(PUI_PARSER)/Makefile $(PSF_DIR)/psf.h
-	$(MAKE) -C $(PUI_PARSER)
+	$(MAKE) -C $(PUI_PARSER) PUI_SYSTEM_RESOURCE_DIR="$(PUI_SYSTEM_RESOURCE_DIR)"
 
 $(PSF_LIB): $(PSF_SRCS) $(PSF_DIR)/Makefile
 	$(MAKE) -C $(PSF_DIR)

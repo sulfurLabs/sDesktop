@@ -22,6 +22,7 @@ typedef struct pui_Source
 
     pui_Ast **statements;
     int statementCount;
+    int active;
 
     struct pui_Source *next;
 } pui_Source;

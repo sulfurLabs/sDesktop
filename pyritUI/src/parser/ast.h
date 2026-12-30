@@ -16,6 +16,7 @@
 #define PUI_AST_ATOM   0 //bare name/literal
 #define PUI_AST_STRING 1 //quoted string
 #define PUI_AST_CALL   2 //name(args) or { block }
+#define PUI_AST_ANGLE  3 //<include path>
 
 typedef struct pui_Ast
 {

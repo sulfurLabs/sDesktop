@@ -163,6 +163,45 @@ static int ResolvePath(const char *baseFile, const char *spec, char *out, int ma
     return NormalizePath(joined, out, max);
 }
 
+static int ResolveSystemPath(const char *spec, char *out, int max)
+{
+    char joined[PUI_PATH_MAX];
+    const char *root = PUI_SYSTEM_RESOURCE_DIR;
+    size_t rootLen;
+    size_t specLen;
+    size_t pos;
+
+    if (!out || max < 2) return 0;
+
+    out[0] = '\0';
+
+    if (!spec || !spec[0]) return 0;
+    if (!root || !root[0]) return 0;
+
+    rootLen = strlen(root);
+    specLen = strlen(spec);
+
+    if (rootLen >= PUI_PATH_MAX) return -1;
+    if (specLen >= PUI_PATH_MAX) return -1;
+    if (specLen >= (size_t)max) return -1;
+
+    memcpy(joined, root, rootLen);
+    pos = rootLen;
+
+    if (joined[pos - 1] != '/')
+    {
+        if (pos + 1 >= PUI_PATH_MAX) return -1;
+
+        joined[pos++] = '/';
+    }
+
+    if (pos + specLen >= PUI_PATH_MAX) return -1;
+
+    memcpy(joined + pos, spec, specLen + 1);
+
+    return NormalizePath(joined, out, max);
+}
+
 static int LoadText(const char *path, char **out)
 {
     FILE *f = fopen(path, "rb");
@@ -219,6 +258,7 @@ static pui_Source *SourceLoad(
     pui_Document *doc,
     const char *baseFile,
     const char *spec,
+    int system,
     int *isNew
 ){
     char target[PUI_PATH_MAX];
@@ -230,7 +270,8 @@ static pui_Source *SourceLoad(
 
     if (!doc || !spec || !spec[0]) return NULL;
 
-    ok = ResolvePath(baseFile, spec, target, PUI_PATH_MAX);
+    if (system) ok = ResolveSystemPath(spec, target, PUI_PATH_MAX);
+    else ok = ResolvePath(baseFile, spec, target, PUI_PATH_MAX);
 
     if (ok <= 0)
     {
@@ -344,24 +385,35 @@ static int IsImport(const pui_Ast *ast)
     if (!ast || ast->kind != PUI_AST_CALL) return 0;
     if (!ast->directive) return 0;
 
-    return
-        !strcmp(ast->text, "Import") ||
-        !strcmp(ast->text, "Include")
-    ;
+    return !strcmp(ast->text, "Include");
 }
 
-static const char *ImportSpec(const pui_Ast *ast)
+static int ImportSpec(const pui_Ast *ast, const char **spec, int *system)
 {
-    if (!ast || ast->argCount < 1) return NULL;
+    const pui_Ast *arg;
 
-    const pui_Ast *arg = ast->args[0];
+    *spec = NULL;
+    *system = 0;
 
-    if (arg->kind == PUI_AST_STRING || arg->kind == PUI_AST_ATOM)
+    if (!ast || ast->argCount < 1) return 0;
+
+    arg = ast->args[0];
+
+    if (arg->kind == PUI_AST_STRING)
     {
-        return arg->text;
+        *spec = arg->text;
+
+        return 1;
+    }
+    if (arg->kind == PUI_AST_ANGLE)
+    {
+        *spec = arg->text;
+        *system = 1;
+
+        return 1;
     }
 
-    return NULL;
+    return 0;
 }
 
 static int ExpandList(
@@ -369,6 +421,8 @@ static int ExpandList(
     pui_Ast **list,
     int count,
     int depth,
+    pui_Source **chain,
+    int chainCount,
     pui_Ast ***out,
     int *outCount
 );
@@ -377,20 +431,21 @@ static int ExpandImports(
     pui_Document *doc,
     pui_Ast *ast,
     int depth,
+    pui_Source **chain,
+    int chainCount,
     pui_Ast ***out,
     int *outCount
 ){
     const char *spec;
+    int system;
     pui_Source *source;
     int isNew;
     int childDepth;
 
-    spec = ImportSpec(ast);
-
-    if (!spec)
+    if (!ImportSpec(ast, &spec, &system) || !spec || !spec[0])
     {
         printf(
-            "pui: %s:%d: Import needs a quoted file\n",
+            "pui: %s:%d: Include needs a quoted or <...> file\n",
             ast->file ? ast->file : "",
             ast->line
         );
@@ -413,22 +468,67 @@ static int ExpandImports(
         return 0;
     }
 
-    source = SourceLoad(doc, ast->file, spec, &isNew);
+    source = SourceLoad(doc, ast->file, spec, system, &isNew);
 
     if (!source) return 0;
 
+    if (source->active)
+    {
+        printf(
+            "pui: %s:%d: circular include '%s'\n",
+            ast->file ? ast->file : "",
+            ast->line,
+            source->path
+        );
+
+        printf("pui: include chain:");
+
+        for (int i = 0; i < chainCount; i++)
+        {
+            printf(" %s ->", chain[i] ? chain[i]->path : "?");
+        }
+
+        printf(" %s\n", source->path);
+
+        return 0;
+    }
+
     if (isNew)
     {
+        if (chainCount >= PUI_INCLUDES_MAX + 1)
+        {
+            printf(
+                "pui: %s:%d: include '%s' nested too deep (max %d)\n",
+                ast->file ? ast->file : "",
+                ast->line,
+                spec,
+                PUI_INCLUDES_MAX
+            );
+
+            return 0;
+        }
+
+        source->active = 1;
+        chain[chainCount] = source;
+
         if (
             !ExpandList(
                 doc,
                 source->statements,
                 source->statementCount,
                 childDepth,
+                chain,
+                chainCount + 1,
                 out,
                 outCount
             )
-        ) return 0;
+        ){
+            source->active = 0;
+
+            return 0;
+        }
+
+        source->active = 0;
 
         free(source->statements);
         source->statements = NULL;
@@ -443,6 +543,8 @@ static int ExpandList(
     pui_Ast **list,
     int count,
     int depth,
+    pui_Source **chain,
+    int chainCount,
     pui_Ast ***out,
     int *outCount
 ){
@@ -457,7 +559,15 @@ static int ExpandList(
 
         if (IsImport(ast))
         {
-            int ok = ExpandImports(doc, ast, depth, out, outCount);
+            int ok = ExpandImports(
+                doc,
+                ast,
+                depth,
+                chain,
+                chainCount,
+                out,
+                outCount
+            );
 
             pui_AstFree(ast);
 
@@ -482,6 +592,8 @@ static int ExpandList(
                     block,
                     blockCount,
                     depth,
+                    chain,
+                    chainCount,
                     &expanded,
                     &expandedCount
                 )
@@ -514,6 +626,7 @@ pui_Document *pui_DocumentLoadFile(const char *path)
 {
     pui_Document *doc;
     pui_Source *root;
+    pui_Source *chain[PUI_INCLUDES_MAX + 1];
     int isNew;
 
     if (!path) return NULL;
@@ -521,7 +634,7 @@ pui_Document *pui_DocumentLoadFile(const char *path)
     doc = calloc(1, sizeof(pui_Document));
     if (!doc) return NULL;
 
-    root = SourceLoad(doc, NULL, path, &isNew);
+    root = SourceLoad(doc, NULL, path, 0, &isNew);
 
     if (!root)
     {
@@ -530,12 +643,17 @@ pui_Document *pui_DocumentLoadFile(const char *path)
         return NULL;
     }
 
+    root->active = 1;
+    chain[0] = root;
+
     if (
         !ExpandList(
             doc,
             root->statements,
             root->statementCount,
             0,
+            chain,
+            1,
             &doc->statements,
             &doc->statementCount
         )
@@ -544,6 +662,8 @@ pui_Document *pui_DocumentLoadFile(const char *path)
 
         return NULL;
     }
+
+    root->active = 0;
 
     free(root->statements);
     root->statements = NULL;

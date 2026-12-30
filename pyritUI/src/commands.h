@@ -82,6 +82,7 @@ typedef struct
     unsigned int style; //one style property bit
     unsigned int styles; //element support
     unsigned int caps; //other flags
+    int directive; //requires @
 } pui_Cmd;
 
 struct pui_Call

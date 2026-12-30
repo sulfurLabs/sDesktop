@@ -17,6 +17,15 @@
 //#endif
 #define PUI_PATH_MAX         256
 #define PUI_DEPTH_MAX          8 //nesting limit (define + include files)
+
+#ifndef PUI_SYSTEM_RESOURCE_DIR
+    #ifdef __sulfur__
+        #define PUI_SYSTEM_RESOURCE_DIR "/system"
+    #else
+        #define PUI_SYSTEM_RESOURCE_DIR "/usr/share/sdesktop"
+    #endif
+#endif
+
 #define PUI_NEST_MAX          32
 #define PUI_ARRAY_MAX         32
 #define PUI_NODES_MAX        512
