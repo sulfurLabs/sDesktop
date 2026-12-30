@@ -1,0 +1,18 @@
+@Define Background argb(255, 0, 0, 80)
+@Define BackgroundImage "/users/pc/.config/desktop/wallpapers/10.bmp"
+//Define Background "$HOME/wallpapers/"
+
+//Styles
+@Define DefaultFont "fonts/terminus/ter-powerline-v14n.psf"
+@Define DefaultTextColor rgb(255, 255, 255)
+@Define TaskbarBackground argb(255, 80, 80, 80)
+@Define TaskbarHeight 5%
+@Define TaskbarButtonHeight 100%
+@Define WindowTitleHeight 20px
+@Define WindowBorder 3px
+@Define WindowContentTop 23px // WindowTitleHeight + WindowBorder
+@Define WindowTitleColor argb(255, 90, 90, 90)
+@Define WindowContentColor argb(255, 30, 230, 40)
+
+//Default Applications
+@Define DefaultTerminal "/bin/bash"

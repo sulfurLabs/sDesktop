@@ -1,0 +1,5 @@
+@Include "components.px"
+@SetImp "std"
+
+@Define DefaultFont "fonts/terminus/ter-powerline-v14n.psf"
+@Define DefaultTextColor rgb(255, 255, 255)

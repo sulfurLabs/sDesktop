@@ -64,14 +64,14 @@ extract() {
     unzip -q "$1" -d "$2"
 }
 
-#picks the folder with desktop.pui
+#picks the folder with desktop.px
 find_theme_root() {
     search="$1"
     list="$TMP_DIR/theme-roots"
     best=""
     best_depth=0
 
-    find "$search" -type f -name "desktop.pui" > "$list"
+    find "$search" -type f -name "desktop.px" > "$list"
 
     while IFS= read -r found; do
         [ -n "$found" ] || continue
@@ -111,8 +111,8 @@ mkdir -p "$EXTRACT_DIR"
 extract "$ZIP" "$EXTRACT_DIR"
 
 THEME_ROOT="$(find_theme_root "$EXTRACT_DIR")"
-if [ -z "$THEME_ROOT" ] || [ ! -f "$THEME_ROOT/desktop.pui" ]; then
-    echo ":: error: the archive does not contain desktop.pui at the theme root"
+if [ -z "$THEME_ROOT" ] || [ ! -f "$THEME_ROOT/desktop.px" ]; then
+    echo ":: error: the archive does not contain desktop.px at the theme root"
     exit 1
 fi
 
@@ -130,7 +130,7 @@ chmod 755 "$STAGE"
 #copys whole folder
 cp -R "$THEME_ROOT"/. "$STAGE"/
 
-if [ ! -f "$STAGE/desktop.pui" ]; then
+if [ ! -f "$STAGE/desktop.px" ]; then
     echo ":: error: failed to stage the theme"
     exit 1
 fi

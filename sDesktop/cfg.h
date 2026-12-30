@@ -18,7 +18,7 @@
 
 #ifdef __sulfur__
     //sulfurOS doesnt have /home
-    #define PUI_DM_CONFIG "/users/pc/.config/desktop/desktop.pui"
+    #define PUI_DM_CONFIG "/users/pc/.config/desktop/desktop.px"
 #endif
 
 #endif /*cfg.h */

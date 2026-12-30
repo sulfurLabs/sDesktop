@@ -298,6 +298,36 @@ int pui_LexerNext(pui_Lexer *lx, pui_Token *tok)
 
             return 1;
         }
+        if (c == '@')
+        {
+            Advance(lx);
+
+            int start = lx->pos;
+
+            while (
+                At(lx, 0) >= 0 &&
+                pui_IsNameChar(At(lx, 0))
+            ) Advance(lx);
+
+            if (lx->pos == start)
+            {
+                tok->type = PUI_TOK_ERROR;
+                tok->text = "directive needs a name";
+                tok->len = 0;
+                tok->line = line;
+                tok->column = column;
+
+                return 0;
+            }
+
+            tok->type = PUI_TOK_DIRECTIVE;
+            tok->text = lx->src + start;
+            tok->len = lx->pos - start;
+            tok->line = line;
+            tok->column = column;
+
+            return 1;
+        }
 
         //runs till ; or comment or whatever
         int start = lx->pos;

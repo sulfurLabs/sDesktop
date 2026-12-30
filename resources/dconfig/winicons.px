@@ -1,10 +1,10 @@
-Import "config.pui"
+@Import "config.px"
 
-Define T 0x00000000
-Define B 0xFF101010
-Define W 0xFFD4D0C8
+@Define T 0x00000000
+@Define B 0xFF101010
+@Define W 0xFFD4D0C8
 
-Define WindowCloseMap {
+@Define WindowCloseMap {
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
@@ -20,7 +20,7 @@ Define WindowCloseMap {
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 }
 
-Define WindowMaximizeMap {
+@Define WindowMaximizeMap {
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
@@ -35,7 +35,7 @@ Define WindowMaximizeMap {
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 }
-Define WindowRestoreMap {
+@Define WindowRestoreMap {
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
 	B,W,W,W,W,B,W,W,W,W,W,W,B,
@@ -51,7 +51,7 @@ Define WindowRestoreMap {
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 }
 
-Define WindowMinimizeMap {
+@Define WindowMinimizeMap {
 	B,B,B,B,B,B,B,B,B,B,B,B,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,
 	B,W,W,W,W,W,W,W,W,W,W,W,B,

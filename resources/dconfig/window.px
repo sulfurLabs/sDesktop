@@ -1,7 +1,7 @@
-Import "config.pui"
-Import "winicons.pui"
+@Import "config.px"
+@Import "winicons.px"
 
-SetContext(Window)
+@SetContext(Window)
 {
     //commented that out cuz idk if we really need to customize default window settings
     //defaults
@@ -9,10 +9,10 @@ SetContext(Window)
     //SetArg(Window.width, "1280")
 
     //SetArg(Window.title, "swindow")
-    SetArg(Window.drag.titleth, 20px) //titleth = dragable title from top, height is 20px
+    @SetArg(Window.drag.titleth, 20px) //titleth = dragable title from top, height is 20px
 
     // total distance from the outer window edge to the client area
-    SetArg(Window.content.area, Array(
+    @SetArg(Window.content.area, Array(
         WindowContentTop, // top (title bar + border)
         WindowBorder, // right
         WindowBorder, // bottom

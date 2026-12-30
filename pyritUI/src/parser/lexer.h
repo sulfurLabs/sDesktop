@@ -23,6 +23,7 @@
 #define PUI_TOK_SEMI    9
 #define PUI_TOK_NEWLINE 10
 #define PUI_TOK_ERROR   11
+#define PUI_TOK_DIRECTIVE 12 //@directive
 
 typedef struct
 {

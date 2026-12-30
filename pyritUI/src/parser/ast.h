@@ -31,6 +31,7 @@ typedef struct pui_Ast
     int blockCount;
 
     int parenthesized;
+    int directive;
 } pui_Ast;
 
 pui_Ast *pui_AstNew(

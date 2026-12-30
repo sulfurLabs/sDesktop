@@ -1,10 +1,10 @@
-//Import <pcheck.pui>
-Import "window.pui"
-Import "config.pui"
+//Import <pcheck.px>
+@Import "window.px"
+@Import "config.px"
 
 //the whole screen is one context, the desktop registered it, the
 //taskbar lives here at the bottom edge
-SetContext(Desktop)
+@SetContext(Desktop)
 {
     Container(
         ID("desktop.background"),

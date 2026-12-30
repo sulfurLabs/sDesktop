@@ -103,6 +103,9 @@ build/sDesktop.elf: dirs $(OBJS) $(LIBC)/build/crt0.o $(LIBC)/build/libc.a $(PUI
 
 	@echo "sDesktop was succesfully built!"
 
+	@chmod +x tools/build_num.sh
+	./tools/build_num.sh
+
 	@echo "building sDesktop resources now..."
 	@chmod +x tools/buildimage.sh
 	@./tools/buildimage.sh

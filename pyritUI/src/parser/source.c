@@ -342,6 +342,7 @@ static int ListAdd(pui_Ast ***list, int *count, pui_Ast *ast)
 static int IsImport(const pui_Ast *ast)
 {
     if (!ast || ast->kind != PUI_AST_CALL) return 0;
+    if (!ast->directive) return 0;
 
     return
         !strcmp(ast->text, "Import") ||

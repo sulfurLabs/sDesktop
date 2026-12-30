@@ -1,4 +1,4 @@
-DefineStyle(
+@DefineStyle(
     "Button"
 ){
     bg(argb(255, 80, 80, 80))

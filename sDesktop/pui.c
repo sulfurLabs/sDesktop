@@ -238,7 +238,7 @@ void PyritUILoad(const char *path)
 
         if (
             home &&
-            snprintf(PyritUIPath, sizeof(PyritUIPath), "%s/.config/desktop/desktop.pui", home) > 0
+            snprintf(PyritUIPath, sizeof(PyritUIPath), "%s/.config/desktop/desktop.px", home) > 0
         ){
             path = PyritUIPath;
         }
@@ -248,7 +248,7 @@ void PyritUILoad(const char *path)
         if (!path) path = PUI_DM_CONFIG;
     #else
         //sulfurOS name is always pc for now
-        if (!path) path = "/users/pc/.config/desktop/desktop.pui";
+        if (!path) path = "/users/pc/.config/desktop/desktop.px";
     #endif
 
     if (!DesktopLoad(path))

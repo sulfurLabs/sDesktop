@@ -233,6 +233,7 @@ static pui_Ast *ParseStatement(pui_Parser *p)
 {
     int line = p->tok.line;
     int column = p->tok.column;
+    int directive = 0;
 
     if (p->tok.type == PUI_TOK_STRING)
     {
@@ -262,7 +263,8 @@ static pui_Ast *ParseStatement(pui_Parser *p)
 
         return ast;
     }
-    if (p->tok.type != PUI_TOK_NAME) return NULL;
+    if (p->tok.type == PUI_TOK_DIRECTIVE) directive = 1;
+    else if (p->tok.type != PUI_TOK_NAME) return NULL;
 
     T: {
         char *name = TokText(&p->tok);
@@ -278,6 +280,8 @@ static pui_Ast *ParseStatement(pui_Parser *p)
         free(name);
 
         if (!call) return NULL;
+
+        call->directive = directive;
 
         if (p->tok.type == PUI_TOK_LPAREN)
         {
@@ -399,6 +403,7 @@ static pui_Ast *ParseStatement(pui_Parser *p)
 
         //a bare name with nothing around it is just an "atom"
         if (
+            !directive &&
             !call->parenthesized &&
             argCount == 0 &&
             call->blockCount == 0

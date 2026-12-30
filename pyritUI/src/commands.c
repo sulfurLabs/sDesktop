@@ -389,6 +389,19 @@ static void FreeCall(pui_Call *call)
     if (call->hasResult) pui_ValueFree(&call->result);
 }
 
+static int IsDirectiveName(const char *name)
+{
+    if (!name) return 0;
+
+    return
+        !strcmp(name, "Define") ||
+        !strcmp(name, "SetArg") ||
+        !strcmp(name, "SetContext") ||
+        !strcmp(name, "Import") ||
+        !strcmp(name, "Include")
+    ;
+}
+
 int pui_Dispatch(
     pui_ExecContext *exec,
     const pui_Ast *ast,
@@ -425,6 +438,29 @@ int pui_Dispatch(
     {
         printf(
             "pui: %s:%d: not knowing '%s'\n",
+            ast->file ? ast->file : "",
+            ast->line,
+            ast->text
+        );
+
+        return 0;
+    }
+
+    if (ast->directive && !IsDirectiveName(cmd->name))
+    {
+        printf(
+            "pui: %s:%d: '@%s' is not a directive\n",
+            ast->file ? ast->file : "",
+            ast->line,
+            ast->text
+        );
+
+        return 0;
+    }
+    if (!ast->directive && IsDirectiveName(cmd->name))
+    {
+        printf(
+            "pui: %s:%d: directive '%s' needs '@'\n",
             ast->file ? ast->file : "",
             ast->line,
             ast->text
